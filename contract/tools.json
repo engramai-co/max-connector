@@ -1,0 +1,722 @@
+{
+  "contract": "max.facts.v0",
+  "tools": [
+    {
+      "name": "brief",
+      "title": "Portfolio brief",
+      "description": "What changed in the user's portfolio since a date: overall movement, the main contributors, unusual moves, upcoming events, theses that need attention and how fresh the data is. Use it for questions such as 'how is my portfolio doing'.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "First day of the period to summarise. Defaults to the latest session.",
+            "title": "Since"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Portfolio brief",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "holding",
+      "title": "Holding",
+      "description": "Facts about one security the user holds: its weight directly and through funds, returns, contribution, recent decisions, thesis status and next events. Call it before discussing a specific holding.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "ticker": {
+            "description": "Ticker or exchange-qualified listing, such as AMD.",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.:_-]+$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Holding",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "exposure",
+      "title": "Exposure",
+      "description": "The user's exposure by company, sector, country or currency, optionally counting what funds hold, with how much of the portfolio the figures cover.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "by": {
+            "default": "company",
+            "enum": [
+              "company",
+              "sector",
+              "country",
+              "currency"
+            ],
+            "title": "By",
+            "type": "string"
+          },
+          "lookthrough": {
+            "default": true,
+            "description": "Count what funds hold as well as direct holdings.",
+            "title": "Lookthrough",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 20,
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Exposure",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "performance",
+      "title": "Performance",
+      "description": "Return, drawdown and a benchmark comparison for a range and account scope.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "range": {
+            "default": "1Y",
+            "enum": [
+              "1D",
+              "5D",
+              "1M",
+              "3M",
+              "6M",
+              "YTD",
+              "1Y",
+              "ALL"
+            ],
+            "title": "Range",
+            "type": "string"
+          },
+          "benchmark": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9.:_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Benchmark listing to compare with. Defaults to the user's chosen benchmark.",
+            "title": "Benchmark"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Performance",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "events",
+      "title": "Events",
+      "description": "Upcoming earnings, dividends and official releases for the user's holdings or one listing, and dated headlines. Headlines are leads, never the cause of a move.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9.:_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "One listing, or all holdings.",
+            "title": "Ticker"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "End"
+          },
+          "headlines": {
+            "default": true,
+            "description": "Include dated headlines as leads.",
+            "title": "Headlines",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Events",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "pre_trade_check",
+      "title": "Pre-trade check",
+      "description": "What a proposed purchase or sale would change: concentration, fund overlap, sector and country shift, the user's thesis and relevant habits, and events in the window. It reports facts only and never says whether to trade.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "scope": {
+            "default": "all",
+            "description": "Accounts to read: all, invest or isa (Stocks ISA).",
+            "enum": [
+              "all",
+              "invest",
+              "isa"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.:_-]+$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "side": {
+            "enum": [
+              "buy",
+              "sell"
+            ],
+            "title": "Side",
+            "type": "string"
+          },
+          "weight_change": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "maximum": 1,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Size of the trade as a fraction of invested assets, such as 0.01 for 1%. Never an amount of money.",
+            "title": "Weight Change"
+          }
+        },
+        "required": [
+          "ticker",
+          "side"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Pre-trade check",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    },
+    {
+      "name": "theses",
+      "title": "Theses",
+      "description": "The user's own investment theses, with status and review dates.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "ticker": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9.:_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ticker"
+          },
+          "status": {
+            "default": "active",
+            "enum": [
+              "active",
+              "closed",
+              "invalidated",
+              "all"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Theses",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "memory.read"
+      }
+    },
+    {
+      "name": "thesis_check",
+      "title": "Thesis check",
+      "description": "Checks each assumption and invalidation condition in the user's thesis for one holding against current evidence. Conditions the data cannot decide come back as needing the user's judgement.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.:_-]+$",
+            "title": "Ticker",
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticker"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Thesis check",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "memory.read"
+      }
+    },
+    {
+      "name": "draft_thesis",
+      "title": "Draft a thesis",
+      "description": "Drafts a thesis, a revision or a decision note in the user's own words for their approval. Nothing takes effect until the user approves it on Max Connect.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "language": {
+            "anyOf": [
+              {
+                "enum": [
+                  "en",
+                  "zh"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit statements to one language. Both are returned by default.",
+            "title": "Language"
+          },
+          "ticker": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9.:_-]+$",
+            "title": "Ticker",
+            "type": "string"
+          },
+          "kind": {
+            "default": "thesis",
+            "enum": [
+              "thesis",
+              "revision",
+              "decision_note"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "thesis": {
+            "description": "The user's reasoning in their own words. Do not add advice.",
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Thesis",
+            "type": "string"
+          },
+          "assumptions": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Assumptions",
+            "type": "array"
+          },
+          "invalidation": {
+            "description": "Conditions under which the user said they would change their mind.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Invalidation",
+            "type": "array"
+          },
+          "watch": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Watch",
+            "type": "array"
+          },
+          "review": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Review"
+          },
+          "evidence": {
+            "items": {
+              "pattern": "^ev_[0-9a-z]{4,40}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "title": "Evidence",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ticker",
+          "title",
+          "thesis"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Draft a thesis",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "memory.draft"
+      }
+    },
+    {
+      "name": "verify",
+      "title": "Verify a fact",
+      "description": "Returns the original fact behind a fact id and whether its data is still kept.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "pattern": "^ev_[0-9a-z]{4,40}$",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "annotations": {
+        "title": "Verify a fact",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "co.engramai/scope": "portfolio.read"
+      }
+    }
+  ]
+}

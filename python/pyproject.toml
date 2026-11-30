@@ -1,0 +1,48 @@
+[project]
+name = "max-connector"
+version = "0.1.0"
+description = "Contract, machine link and runtime for Max Connector"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2.13,<3",
+    "websockets>=17,<18",
+]
+
+[project.scripts]
+max-connector = "max_connector.cli:main"
+
+[dependency-groups]
+dev = [
+    "jsonschema>=4.25,<5",
+    "pytest>=9,<10",
+    "pytest-asyncio>=1.2,<2",
+    "ruff>=0.16,<1",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/max_connector"]
+
+[tool.pytest.ini_options]
+addopts = "-q"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+filterwarnings = ["error"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP", "SIM", "C4", "DTZ", "PTH", "S", "RUF"]
+# Chinese statements use full-width punctuation, and figures use the minus sign.
+allowed-confusables = ["，", "：", "；", "（", "）", "−"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107"]

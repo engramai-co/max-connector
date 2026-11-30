@@ -1,0 +1,6 @@
+# Max Connector secret-scanning configuration. Real credentials never live in the
+# repository: machine and agent tokens are configured as SHA-256 digests in Worker
+# secrets, and Trading Max keeps its machine credential in the OS credential store.
+
+[extend]
+useDefault = true

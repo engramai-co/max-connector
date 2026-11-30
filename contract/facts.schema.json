@@ -1,0 +1,588 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "max.facts.v0",
+  "$defs": {
+    "CountValue": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "count",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "CountValue",
+      "type": "object"
+    },
+    "DateValue": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "date",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "format": "date",
+          "title": "Value",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "DateValue",
+      "type": "object"
+    },
+    "Fact": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "pattern": "^ev_[0-9a-z]{4,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "text": {
+          "$ref": "#/$defs/LocalizedText"
+        },
+        "values": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "count": "#/$defs/CountValue",
+                "date": "#/$defs/DateValue",
+                "money": "#/$defs/MoneyValue",
+                "percentage_points": "#/$defs/PercentagePointsValue",
+                "price": "#/$defs/PriceValue",
+                "quantity": "#/$defs/QuantityValue",
+                "ratio": "#/$defs/RatioValue"
+              },
+              "propertyName": "unit"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/RatioValue"
+              },
+              {
+                "$ref": "#/$defs/PercentagePointsValue"
+              },
+              {
+                "$ref": "#/$defs/CountValue"
+              },
+              {
+                "$ref": "#/$defs/DateValue"
+              },
+              {
+                "$ref": "#/$defs/PriceValue"
+              },
+              {
+                "$ref": "#/$defs/MoneyValue"
+              },
+              {
+                "$ref": "#/$defs/QuantityValue"
+              }
+            ]
+          },
+          "maxItems": 32,
+          "title": "Values",
+          "type": "array"
+        },
+        "as_of": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "format": "date",
+              "type": "string"
+            }
+          ],
+          "title": "As Of"
+        },
+        "source": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Source",
+          "type": "string"
+        },
+        "quality": {
+          "default": "verified",
+          "enum": [
+            "verified",
+            "partial",
+            "stale",
+            "unverified"
+          ],
+          "title": "Quality",
+          "type": "string"
+        },
+        "link": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Link"
+        }
+      },
+      "required": [
+        "id",
+        "text",
+        "as_of",
+        "source"
+      ],
+      "title": "Fact",
+      "type": "object"
+    },
+    "Lead": {
+      "additionalProperties": false,
+      "description": "A dated headline. It is a lead to check, not the cause of a move.",
+      "properties": {
+        "id": {
+          "pattern": "^ev_[0-9a-z]{4,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "headline": {
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Headline",
+          "type": "string"
+        },
+        "publisher": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Publisher",
+          "type": "string"
+        },
+        "published_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "format": "date",
+              "type": "string"
+            }
+          ],
+          "title": "Published At"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        },
+        "untrusted": {
+          "const": true,
+          "default": true,
+          "title": "Untrusted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "headline",
+        "publisher",
+        "published_at"
+      ],
+      "title": "Lead",
+      "type": "object"
+    },
+    "LocalizedText": {
+      "additionalProperties": false,
+      "description": "A statement in English, Chinese or both.",
+      "properties": {
+        "en": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "En"
+        },
+        "zh": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Zh"
+        }
+      },
+      "title": "LocalizedText",
+      "type": "object"
+    },
+    "Missing": {
+      "additionalProperties": false,
+      "properties": {
+        "subject": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "reason": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Reason",
+          "type": "string"
+        }
+      },
+      "required": [
+        "subject",
+        "reason"
+      ],
+      "title": "Missing",
+      "type": "object"
+    },
+    "MoneyValue": {
+      "additionalProperties": false,
+      "description": "An amount of the user's money, including an average price they paid.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "money",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "currency": {
+          "pattern": "^[A-Z]{3}$",
+          "title": "Currency",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value",
+        "currency"
+      ],
+      "title": "MoneyValue",
+      "type": "object"
+    },
+    "PercentagePointsValue": {
+      "additionalProperties": false,
+      "description": "A difference between two percentages, such as a contribution: -0.6 is -0.6 pp.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "percentage_points",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "PercentagePointsValue",
+      "type": "object"
+    },
+    "PriceValue": {
+      "additionalProperties": false,
+      "description": "A public market price or index level. Never a price the user paid.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "price",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        },
+        "currency": {
+          "anyOf": [
+            {
+              "pattern": "^[A-Z]{3}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Currency"
+        },
+        "quote_unit": {
+          "anyOf": [
+            {
+              "maxLength": 8,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quote Unit"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "PriceValue",
+      "type": "object"
+    },
+    "QuantityValue": {
+      "additionalProperties": false,
+      "description": "A number of shares or units the user holds or traded.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "quantity",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "QuantityValue",
+      "type": "object"
+    },
+    "RatioValue": {
+      "additionalProperties": false,
+      "description": "A share of a whole or a return, as a fraction: 0.062 is 6.2%.",
+      "properties": {
+        "name": {
+          "pattern": "^[a-z][a-z0-9_]{1,63}$",
+          "title": "Name",
+          "type": "string"
+        },
+        "unit": {
+          "const": "ratio",
+          "title": "Unit",
+          "type": "string"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "value"
+      ],
+      "title": "RatioValue",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "The result of every tool call.",
+  "if": {
+    "properties": {
+      "disclosure": {
+        "const": "ratios"
+      }
+    },
+    "required": [
+      "disclosure"
+    ]
+  },
+  "properties": {
+    "contract": {
+      "const": "max.facts.v0",
+      "default": "max.facts.v0",
+      "title": "Contract",
+      "type": "string"
+    },
+    "tool": {
+      "enum": [
+        "brief",
+        "holding",
+        "exposure",
+        "performance",
+        "events",
+        "pre_trade_check",
+        "theses",
+        "thesis_check",
+        "draft_thesis",
+        "verify"
+      ],
+      "title": "Tool",
+      "type": "string"
+    },
+    "snapshot": {
+      "anyOf": [
+        {
+          "maxLength": 120,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Snapshot"
+    },
+    "as_of": {
+      "anyOf": [
+        {
+          "format": "date-time",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "As Of"
+    },
+    "disclosure": {
+      "enum": [
+        "ratios",
+        "amounts"
+      ],
+      "title": "Disclosure",
+      "type": "string"
+    },
+    "facts": {
+      "items": {
+        "$ref": "#/$defs/Fact"
+      },
+      "maxItems": 200,
+      "title": "Facts",
+      "type": "array"
+    },
+    "missing": {
+      "items": {
+        "$ref": "#/$defs/Missing"
+      },
+      "maxItems": 50,
+      "title": "Missing",
+      "type": "array"
+    },
+    "leads": {
+      "items": {
+        "$ref": "#/$defs/Lead"
+      },
+      "maxItems": 20,
+      "title": "Leads",
+      "type": "array"
+    },
+    "guidance": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 10,
+      "title": "Guidance",
+      "type": "array"
+    }
+  },
+  "required": [
+    "tool",
+    "disclosure"
+  ],
+  "then": {
+    "properties": {
+      "facts": {
+        "items": {
+          "properties": {
+            "values": {
+              "items": {
+                "properties": {
+                  "unit": {
+                    "not": {
+                      "enum": [
+                        "money",
+                        "quantity"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "type": "object"
+}

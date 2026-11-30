@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "max.link.v0 gateway messages",
+  "$defs": {
+    "Call": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "call",
+          "default": "call",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^c_[0-9A-Za-z_-]{6,64}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "tool": {
+          "enum": [
+            "brief",
+            "holding",
+            "exposure",
+            "performance",
+            "events",
+            "pre_trade_check",
+            "theses",
+            "thesis_check",
+            "draft_thesis",
+            "verify"
+          ],
+          "title": "Tool",
+          "type": "string"
+        },
+        "arguments": {
+          "additionalProperties": true,
+          "title": "Arguments",
+          "type": "object"
+        },
+        "grant": {
+          "$ref": "#/$defs/Grant"
+        },
+        "deadline_ms": {
+          "maximum": 30000,
+          "minimum": 100,
+          "title": "Deadline Ms",
+          "type": "integer"
+        },
+        "idempotency_key": {
+          "anyOf": [
+            {
+              "maxLength": 128,
+              "minLength": 8,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Idempotency Key"
+        }
+      },
+      "required": [
+        "id",
+        "tool",
+        "grant",
+        "deadline_ms"
+      ],
+      "title": "Call",
+      "type": "object"
+    },
+    "Grant": {
+      "additionalProperties": false,
+      "description": "What the calling agent may see, as decided on Max Connect.",
+      "properties": {
+        "agent": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Agent",
+          "type": "string"
+        },
+        "agent_name": {
+          "maxLength": 128,
+          "minLength": 1,
+          "title": "Agent Name",
+          "type": "string"
+        },
+        "scopes": {
+          "items": {
+            "enum": [
+              "portfolio.read",
+              "memory.read",
+              "memory.draft",
+              "amounts.read"
+            ],
+            "type": "string"
+          },
+          "title": "Scopes",
+          "type": "array"
+        },
+        "disclosure": {
+          "default": "ratios",
+          "enum": [
+            "ratios",
+            "amounts"
+          ],
+          "title": "Disclosure",
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent",
+        "agent_name",
+        "scopes"
+      ],
+      "title": "Grant",
+      "type": "object"
+    },
+    "Welcome": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "welcome",
+          "default": "welcome",
+          "title": "Type",
+          "type": "string"
+        },
+        "account": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Account",
+          "type": "string"
+        },
+        "heartbeat_seconds": {
+          "default": 20,
+          "maximum": 120,
+          "minimum": 5,
+          "title": "Heartbeat Seconds",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "account"
+      ],
+      "title": "Welcome",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "call": "#/$defs/Call",
+      "welcome": "#/$defs/Welcome"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Welcome"
+    },
+    {
+      "$ref": "#/$defs/Call"
+    }
+  ]
+}
