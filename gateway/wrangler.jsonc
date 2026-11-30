@@ -5,9 +5,7 @@
   "compatibility_date": "2026-11-27",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
-  // Production binds connect.tradingmax.engramai.co once the Engram Cloudflare
-  // account is ready:
-  // "routes": [{ "pattern": "connect.tradingmax.engramai.co", "custom_domain": true }],
+  "routes": [{ "pattern": "connect.tradingmax.engramai.co", "custom_domain": true }],
   "durable_objects": {
     "bindings": [{ "name": "HUBS", "class_name": "AccountHub" }]
   },
