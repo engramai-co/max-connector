@@ -14,34 +14,37 @@ as-of time. It cannot trade, and it never tells anyone to buy or sell.
 ## What it promises
 
 - **Sourced numbers.** Agents receive fact packs, not raw records. Each fact has
-  an ID, a value with its unit, an as-of time and a link to the original chart
-  or record. Missing or stale data is stated, never filled in.
+  an ID, a value with its unit, an as-of time and a link to the data behind it.
+  Missing or stale data is stated, never filled in.
 - **One memory across agents.** The reason you give Grok for a purchase is the
   thesis Claude checks next quarter. Theses are plain Markdown files that you
   own. Agents can only draft them.
 - **You decide what is shared.** Each agent has its own access, which you can
   revoke at any time. By default agents see weights, returns and other
-  percentages, not amounts, quantities or account identifiers. Every read is
-  logged.
+  percentages, not amounts, quantities or account identifiers. Every call is
+  recorded.
 
 ## How it works
 
 ```text
-Grok · Muse · ChatGPT · Claude · Codex
-              │  MCP or OpenAPI, authorized per agent
-              ▼
-Max Connector              public HTTPS, through your own tunnel
-  fact packs · disclosure filter · memory drafts · verify · audit log
-              │  read-only, on the same machine
-              ▼
-Trading Max service        private: your machine or private network
-  Trading 212 data · snapshots · evidence pages · approval inbox
+Grok · Muse · ChatGPT · Claude · Codex          your browser, any device
+              │                                       │
+              ▼                                       ▼
+Max Connect · connect.tradingmax.engramai.co
+  sign-in · agent access · evidence · drafts to approve
+              ▲
+              │ one connection, opened by Trading Max
+              │
+Trading Max on your Mac
+  Trading 212 data · fact packs · filtering · your theses
 ```
 
-You run the connector beside your own always-on Trading Max service, for
-example on a Mac mini. Only the connector is reachable from the internet.
-Trading Max, its credentials and its full data stay private. Whatever an agent
-reads is sent to that agent's provider and handled under its terms.
+Connecting takes two steps. Choose **Connect** in Trading Max and sign in with
+a passkey. Then add `https://connect.tradingmax.engramai.co/mcp` to your agent
+and choose what it may see. Nothing on your Mac is opened to the internet:
+Trading Max keeps one outbound connection, and figures are filtered before they
+leave it. Max Connect passes fact packs to your agent and keeps none of them.
+Whatever an agent reads is then handled by its provider under its terms.
 
 ## Example
 
@@ -68,27 +71,25 @@ yours.
 - Place, change or cancel orders, or hold broker credentials.
 - Recommend buying or selling a security.
 - Turn a draft into an active thesis or decision note without your approval.
-- Send your data to a service run by Engram. The only Engram-hosted part is a
-  public demo that serves synthetic data.
+- Keep your portfolio figures on Engram's servers.
 
 ## Roadmap
 
 | Milestone | Outcome |
 | --- | --- |
-| M0 · Contract and demo | Fact-pack contract, ten agent tools and a public demo on synthetic data |
-| M1 · Self-hosted read path | Your real portfolio, ratios by default, per-agent access, audit log, evidence links |
-| M2 · Investment memory | Markdown theses, drafts with approval, thesis checks and pre-trade checks |
-| M3 · Trading Max users | Setup from Trading Max and listings in agent marketplaces |
+| M0 · Contract and gateway | Fact-pack and link contracts, the gateway and a public demo on synthetic data |
+| M1 · Connect your Trading Max | One-step linking, passkey sign-in, per-agent access, evidence and connected-agent pages |
+| M2 · Investment memory | Markdown theses, drafts approved on the website, thesis checks and pre-trade checks |
+| M3 · Trading Max users | Setup for every Trading Max user and listings in agent directories |
 
 The [charter](CHARTER.md) explains the reasoning, the agent contract, the
-memory model and the security model.
+memory model, the architecture and the security model.
 
 ## Relationship to Trading Max
 
-Trading Max collects the data and calculates every figure. You still look at
-charts and approve memory there. Max Connector is how agents reach it. The
-first users are the Engram team, then existing Trading Max users who run their
-own service.
+Trading Max collects the data and calculates every figure. Max Connector is how
+agents reach it. The first users are the Engram team, then existing Trading Max
+users.
 
 ## License
 
