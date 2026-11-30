@@ -1,0 +1,14 @@
+{
+  "protocol": "max.link.v0",
+  "contract": "max.facts.v0",
+  "ping": "{\"type\":\"ping\"}",
+  "pong": "{\"type\":\"pong\"}",
+  "heartbeat_seconds": 20,
+  "max_message_bytes": 1048576,
+  "close_codes": {
+    "machine_outdated": 4001,
+    "protocol_error": 4002,
+    "credential_revoked": 4003,
+    "replaced": 4009
+  }
+}
