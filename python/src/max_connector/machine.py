@@ -14,7 +14,7 @@ import random
 import time
 from collections import OrderedDict
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 
 from pydantic import ValidationError
@@ -36,6 +36,11 @@ from .contract.tools import TOOLS, TOOLS_BY_NAME
 from .runtime import Source, dispatch
 
 log = logging.getLogger(__name__)
+
+# websockets logs handshake headers, including the credential, and every frame at
+# DEBUG. Its records go to this logger, which never goes below INFO.
+WIRE_LOG = logging.getLogger("max_connector.wire")
+WIRE_LOG.setLevel(logging.INFO)
 
 WRITE_REPLAY_SECONDS = 600
 WRITE_REPLAY_LIMIT = 256
@@ -63,6 +68,10 @@ class LinkStatus:
     state: LinkState
     account: str | None = None
     retry_in: float | None = None
+    #: Why the link is reconnecting or stopped, such as `network` or `credential_refused`.
+    reason: str | None = None
+    #: When this status began, as a Unix time.
+    since: float = field(default_factory=time.time)
 
 
 def backoff(attempt: int, *, base: float = 1.0, cap: float = 60.0) -> float:
@@ -76,7 +85,20 @@ def _terminal(exc: ConnectionClosed) -> LinkState | None:
     return TERMINAL_CLOSE.get(code) if code is not None else None
 
 
+REASONS = {
+    LinkState.OUTDATED: "machine_outdated",
+    LinkState.REVOKED: "credential_revoked",
+    LinkState.REPLACED: "replaced",
+}
+
+
 class MachineLink:
+    """One outbound link. Create a new one to link again after it stops.
+
+    `stop()` closes the link within `close_timeout`; cancel the task returned by
+    `asyncio.create_task(link.run())` to stop at once, for example while it connects.
+    """
+
     def __init__(
         self,
         url: str,
@@ -87,6 +109,7 @@ class MachineLink:
         concurrency: int = 4,
         on_status: Callable[[LinkStatus], None] | None = None,
         open_timeout: float = 15.0,
+        close_timeout: float = 2.0,
         stable_after: float = 60.0,
         backoff_base: float = 1.0,
         backoff_cap: float = 60.0,
@@ -100,6 +123,7 @@ class MachineLink:
         self._slots = asyncio.Semaphore(concurrency)
         self._on_status = on_status
         self._open_timeout = open_timeout
+        self._close_timeout = close_timeout
         self._stable_after = stable_after
         self._backoff_base = backoff_base
         self._backoff_cap = backoff_cap
@@ -116,28 +140,32 @@ class MachineLink:
         while not self._stop.is_set():
             self._emit(LinkStatus(LinkState.CONNECTING))
             started = time.monotonic()
+            reason = "network"
             try:
                 terminal = await self._connect_once()
             except InvalidStatus as exc:
                 if exc.response.status_code in (401, 403):
-                    return self._finish(LinkState.REVOKED)
+                    return self._finish(LinkState.REVOKED, "credential_refused")
                 log.warning("link refused with HTTP %s", exc.response.status_code)
+                reason = f"http_{exc.response.status_code}"
             except ConnectionClosed as exc:
                 terminal = _terminal(exc)
                 if terminal is not None:
-                    return self._finish(terminal)
+                    return self._finish(terminal, REASONS[terminal])
+                reason = "closed"
             except (OSError, TimeoutError, InvalidHandshake) as exc:
                 log.info("link unavailable: %s", type(exc).__name__)
             else:
                 if terminal is not None:
-                    return self._finish(terminal)
+                    return self._finish(terminal, REASONS[terminal])
+                reason = "closed"
             if self._stop.is_set():
                 break
             if time.monotonic() - started >= self._stable_after:
                 attempt = 0
             delay = backoff(attempt, base=self._backoff_base, cap=self._backoff_cap)
             attempt += 1
-            self._emit(LinkStatus(LinkState.RECONNECTING, retry_in=delay))
+            self._emit(LinkStatus(LinkState.RECONNECTING, retry_in=delay, reason=reason))
             with contextlib.suppress(TimeoutError):
                 await asyncio.wait_for(self._stop.wait(), timeout=delay)
         return self._finish(LinkState.STOPPED)
@@ -156,8 +184,10 @@ class MachineLink:
             additional_headers=headers,
             user_agent_header=self._app,
             open_timeout=self._open_timeout,
+            close_timeout=self._close_timeout,
             ping_interval=None,
             max_size=MAX_MESSAGE_BYTES,
+            logger=WIRE_LOG,
         ) as socket:
             self._socket = socket
             try:
@@ -248,6 +278,6 @@ class MachineLink:
             except Exception:
                 log.exception("link status callback failed")
 
-    def _finish(self, state: LinkState) -> LinkState:
-        self._emit(LinkStatus(state))
+    def _finish(self, state: LinkState, reason: str | None = None) -> LinkState:
+        self._emit(LinkStatus(state, reason=reason))
         return state

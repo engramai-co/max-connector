@@ -92,6 +92,17 @@ class FakeGateway(ThreadingHTTPServer):
     def polls(self) -> list[Seen]:
         return [seen for seen in self.seen if seen.path == "/device/token"]
 
+    def local(self, value: Any) -> Any:
+        """Addresses on connect.example as this gateway gives them: on its own host."""
+        if isinstance(value, str):
+            socket_url = self.url.replace("http://", "ws://", 1)
+            return value.replace("https://connect.example", self.url).replace(
+                "wss://connect.example", socket_url
+            )
+        if isinstance(value, dict):
+            return {key: self.local(item) for key, item in value.items()}
+        return value
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"  # WebSocket clients read nothing older
@@ -107,7 +118,7 @@ class Handler(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
         self.server.seen.append(Seen(self.command, self.path, self.headers, body))
         status, payload = self.server.reply(self.path)
-        data = b"" if payload is None else json.dumps(payload).encode()
+        data = b"" if payload is None else json.dumps(self.server.local(payload)).encode()
         self.send_response(status)
         if payload is not None:
             self.send_header("Content-Type", "application/json")
@@ -166,7 +177,7 @@ async def poll(gateway: FakeGateway, time: FakeTime, **changes: Any) -> MachineC
 
 async def test_requests_a_code(gateway):
     code = await request_code(gateway.url, name="Test Mac", app="max-connector/0.1.0")
-    assert code == DeviceCode(**CODE)
+    assert code == DeviceCode(**gateway.local(CODE))
     assert "device-synthetic" not in repr(code)
     [seen] = gateway.seen
     assert (seen.method, seen.path) == ("POST", "/device/code")
@@ -178,6 +189,16 @@ async def test_requests_a_code(gateway):
     assert seen.headers["Content-Type"] == "application/x-www-form-urlencoded"
     assert seen.headers["Accept"] == "application/json"
     assert seen.headers["User-Agent"] == f"max-connector/{__version__}"
+
+
+async def test_refuses_addresses_off_the_gateway(gateway, fake_time):
+    elsewhere = "https://elsewhere.example/device?code=WDJB-MJHT"
+    gateway.code_reply = (200, CODE | {"verification_uri_complete": elsewhere})
+    with pytest.raises(DeviceFlowError, match="unexpected answer"):
+        await request_code(gateway.url, name="Test Mac", app="max-connector/0.1.0")
+    gateway.token_replies = [(200, GRANTED | {"link_uri": "wss://elsewhere.example/link"})]
+    with pytest.raises(DeviceFlowError, match="unexpected answer"):
+        await poll(gateway, fake_time)
 
 
 @pytest.mark.parametrize(
@@ -224,7 +245,7 @@ async def test_an_unreachable_gateway_fails_clearly():
 async def test_polls_until_approved_and_slows_down_when_asked(gateway, fake_time):
     gateway.token_replies = [PENDING, SLOW_DOWN, PENDING, APPROVED]
     credential = await poll(gateway, fake_time)
-    assert credential == MachineCredential(TOKEN, MACHINE, LINK)
+    assert credential == MachineCredential(TOKEN, MACHINE, gateway.local(LINK))
     assert TOKEN not in repr(credential)
     assert fake_time.sleeps == [5, 5, 10, 10]
     assert [seen.form for seen in gateway.polls()] == 4 * [
@@ -430,12 +451,12 @@ def test_link_saves_the_credential_without_showing_it(
     assert cli.main(command("link", gateway, path, *extra)) == 0
     out, err = capsys.readouterr()
     assert out.splitlines() == [
-        f"Confirm code WDJB-MJHT at {CODE['verification_uri_complete']}",
+        f"Confirm code WDJB-MJHT at {gateway.local(CODE['verification_uri_complete'])}",
         f"Linked {MACHINE}. Credential saved to {path}",
     ]
     assert err == ""
-    assert opened == ([CODE["verification_uri_complete"]] if browser else [])
-    assert load_credential(path) == MachineCredential(TOKEN, MACHINE, LINK)
+    assert opened == ([gateway.local(CODE["verification_uri_complete"])] if browser else [])
+    assert load_credential(path) == MachineCredential(TOKEN, MACHINE, gateway.local(LINK))
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
     assert gateway.seen[0].form["name"] == "Test Mac"
 
