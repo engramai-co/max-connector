@@ -35,6 +35,7 @@ const STATUS: Record<string, number> = {
   evidence_expired: 410,
   scope_denied: 403,
   machine_offline: 503,
+  machine_not_linked: 503,
   machine_outdated: 503,
   deadline_exceeded: 504,
 };

@@ -1,6 +1,10 @@
-# Copy to .dev.vars for wrangler dev. Values are SHA-256 hex digests of the tokens,
-# never the tokens themselves. Generate one with:
+# Copy to .dev.vars for wrangler dev, then apply the migrations locally:
+#   npx wrangler d1 migrations apply max-connect --local
+PUBLIC_ORIGIN=http://localhost:8787
+PASSKEY_RP_ID=localhost
+SESSION_SECRET=<any long random string>
+# Token tables hold SHA-256 hex digests, never the tokens themselves:
 #   printf %s "$TOKEN" | shasum -a 256
-# Until device authorization lands (#22), machines and agents use static tokens.
 MACHINE_TOKENS={"<sha256 of the demo machine token>":"demo"}
+# Agents normally connect with OAuth. A development token skips it, locally only.
 DEV_AGENT_TOKENS={"<sha256 of an agent token>":{"account":"acct_local","agent":"codex-local","agent_name":"Codex on this Mac","scopes":["portfolio.read","memory.read","memory.draft"],"disclosure":"ratios"}}

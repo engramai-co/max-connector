@@ -20,12 +20,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-printf 'MACHINE_TOKENS={"%s":"demo"}\n' "$digest" > "$work/.dev.vars"
+printf 'MACHINE_TOKENS={"%s":"demo"}\nSESSION_SECRET=e2e-%s-%s\n' "$digest" "$RANDOM" "$RANDOM" > "$work/.dev.vars"
 
 (
   cd "$root/gateway"
   WRANGLER_SEND_METRICS=false npx wrangler dev --port "$port" --ip 127.0.0.1 \
-    --env-file "$work/.dev.vars" --var CALL_DEADLINE_MS:5000 > "$work/gateway.log" 2>&1
+    --local-upstream "127.0.0.1:$port" --env-file "$work/.dev.vars" --var CALL_DEADLINE_MS:5000 \
+    --var "PUBLIC_ORIGIN:http://127.0.0.1:$port" > "$work/gateway.log" 2>&1
 ) &
 gateway_pid=$!
 
@@ -34,6 +35,8 @@ for _ in $(seq 1 60); do
   sleep 0.5
 done
 curl -fsS "http://127.0.0.1:$port/healthz" > /dev/null || { cat "$work/gateway.log"; exit 1; }
+curl -fsS "http://127.0.0.1:$port/.well-known/oauth-authorization-server" | grep -q '"registration_endpoint"' \
+  || { echo "expected OAuth metadata"; cat "$work/gateway.log"; exit 1; }
 
 MAX_CONNECTOR_TOKEN="$token" "$root/python/.venv/bin/max-connector" synthetic-machine \
   --url "ws://127.0.0.1:$port/link" --demo-base "http://127.0.0.1:$port/demo" > "$work/machine.log" 2>&1 &

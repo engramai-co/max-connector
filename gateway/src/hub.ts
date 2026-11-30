@@ -5,6 +5,8 @@ import type { Env } from "./env";
 
 /** Set by the Worker after it checks the machine credential. */
 export const ACCOUNT_HEADER = "X-Max-Account";
+/** The linked machine behind the credential; absent for the demo machine. */
+export const MACHINE_HEADER = "X-Max-Machine";
 
 export interface CallRequest {
   tool: string;
@@ -31,6 +33,7 @@ export async function ask(hub: DurableObjectStub<AccountHub>, request: CallReque
 
 interface Attachment {
   account: string;
+  machine?: string;
   ready: boolean;
   app?: string;
   connectedAt: number;
@@ -71,7 +74,13 @@ export class AccountHub extends DurableObject<Env> {
     }
     const { 0: client, 1: server } = new WebSocketPair();
     this.ctx.acceptWebSocket(server, [MACHINE]);
-    const attachment: Attachment = { account, ready: false, connectedAt: Date.now() };
+    const machine = request.headers.get(MACHINE_HEADER);
+    const attachment: Attachment = {
+      account,
+      ...(machine ? { machine } : {}),
+      ready: false,
+      connectedAt: Date.now(),
+    };
     server.serializeAttachment(attachment);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -174,6 +183,30 @@ export class AccountHub extends DurableObject<Env> {
     };
   }
 
+  /** Close the link of a machine whose credential was revoked. It does not reconnect. */
+  async disconnect(machine: string): Promise<void> {
+    for (const socket of this.ctx.getWebSockets(MACHINE)) {
+      if ((socket.deserializeAttachment() as Attachment | null)?.machine !== machine) continue;
+      try {
+        socket.close(LINK.close_codes.credential_revoked, "This machine was unlinked.");
+      } catch {
+        // Already closed.
+      }
+      await this.lost(socket);
+    }
+  }
+
+  /** A machine was linked to this account; until one is, calls say so. */
+  async linked(): Promise<void> {
+    await this.ctx.storage.put("linked", true);
+  }
+
+  /** The account's machine was unlinked and none replaced it. */
+  async unlinked(machine: string): Promise<void> {
+    await this.ctx.storage.put("linked", false);
+    await this.disconnect(machine);
+  }
+
   private async greet(socket: WebSocket, attachment: Attachment, message: Record<string, unknown>) {
     if (message.type !== "hello") {
       socket.close(LINK.close_codes.protocol_error, "Expected hello.");
@@ -188,6 +221,7 @@ export class AccountHub extends DurableObject<Env> {
     const ready: Attachment = { ...attachment, ready: true, app };
     socket.serializeAttachment(ready);
     await this.ctx.storage.put("machine", { app, connectedAt: attachment.connectedAt });
+    await this.ctx.storage.put("linked", true);
     await this.ctx.storage.delete("outdated");
     socket.send(
       JSON.stringify({
@@ -219,6 +253,7 @@ export class AccountHub extends DurableObject<Env> {
 
   private async offline(): Promise<CallReply> {
     if (await this.ctx.storage.get<number>("outdated")) return { type: "error", code: "machine_outdated" };
+    if ((await this.ctx.storage.get<boolean>("linked")) !== true) return { type: "error", code: "machine_not_linked" };
     const lastSeen = await this.ctx.storage.get<number>("lastSeen");
     return {
       type: "error",

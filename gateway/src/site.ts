@@ -1,0 +1,171 @@
+/** Everything that is not the OAuth-protected MCP endpoint: pages, linking and the demo. */
+import { revokeAgent, revokeMachine } from "./accounts";
+import { machineIdentity } from "./auth";
+import { authorize } from "./authorize";
+import { CLIENT_SCRIPT } from "./client";
+import type { Grant } from "./contract";
+import { approveDevice, deviceCode, devicePage, deviceToken, unlinkMachine } from "./device";
+import type { Env } from "./env";
+import { ACCOUNT_HEADER, MACHINE_HEADER } from "./hub";
+import { allowed, clientAddress } from "./limits";
+import { DEMO_INSTRUCTIONS, handleMcp, type McpContext } from "./mcp";
+import { evidencePage } from "./pages";
+import { passkeyRoute } from "./passkeys";
+import { clearSession, sessionAccount } from "./session";
+import { accountPage, homePage } from "./site-pages";
+import { errorPage, language, t, type Lang } from "./ui";
+import { fields, sameOrigin } from "./util";
+
+/** What anyone may read from the public demo: synthetic facts at ratio precision. */
+const DEMO_GRANT: Grant = {
+  agent: "demo",
+  agent_name: "Public demo",
+  scopes: ["portfolio.read", "memory.read", "memory.draft"],
+  disclosure: "ratios",
+};
+
+const EVIDENCE = /^\/demo\/e\/(ev_[0-9a-z]{4,40})$/;
+
+export const site = {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    const lang = language(request);
+    switch (url.pathname) {
+      case "/":
+        return home(request, env, lang);
+      case "/healthz":
+        return new Response("ok\n");
+      case "/static/connect.js":
+        return script();
+      case "/link":
+        return link(request, env);
+      case "/demo/mcp":
+        return handleMcp(request, {
+          ...demo(env),
+          limit: () => allowed(env.DEMO_LIMIT, `demo:${clientAddress(request)}`),
+        });
+      case "/authorize":
+        return authorize(request, env, lang);
+      case "/device":
+        if (request.method !== "GET") return methodNotAllowed();
+        if (!(await allowed(env.DEMO_LIMIT, `device:${clientAddress(request)}`))) {
+          return errorPage(lang, t(lang, "failed"), 429);
+        }
+        return devicePage(request, env, lang);
+      case "/device/code":
+        return post(request, () => deviceCode(request, env));
+      case "/device/token":
+        return post(request, () => deviceToken(request, env, ctx));
+      case "/device/approve":
+        return post(request, async () =>
+          (await allowed(env.DEMO_LIMIT, `approve:${clientAddress(request)}`))
+            ? approveDevice(request, env)
+            : Response.json({ error: "rate_limited" }, { status: 429 }),
+        );
+      case "/machine/unlink":
+        return post(request, () => unlinkMachine(request, env));
+      case "/account/signout":
+      case "/account/disconnect":
+      case "/account/unlink":
+        return post(request, () => accountAction(request, env, ctx, lang, url.pathname));
+    }
+    const passkey = await passkeyRoute(request, env, url.pathname);
+    if (passkey !== null) return passkey;
+    const evidence = EVIDENCE.exec(url.pathname);
+    if (evidence?.[1] && request.method === "GET") {
+      return evidencePage(evidence[1], demo(env), "Synthetic demo · 合成数据演示");
+    }
+    return new Response("Not found.\n", { status: 404 });
+  },
+};
+
+function demo(env: Env): McpContext {
+  return {
+    hub: env.HUBS.get(env.HUBS.idFromName(env.DEMO_ACCOUNT)),
+    grant: DEMO_GRANT,
+    deadlineMs: Number(env.CALL_DEADLINE_MS) || 15_000,
+    instructions: DEMO_INSTRUCTIONS,
+  };
+}
+
+async function home(request: Request, env: Env, lang: Lang): Promise<Response> {
+  if (request.method !== "GET") return methodNotAllowed();
+  const account = await sessionAccount(request, env);
+  return account === null ? homePage(lang) : accountPage(env, lang, account);
+}
+
+function script(): Response {
+  return new Response(CLIENT_SCRIPT, {
+    headers: {
+      "Content-Type": "text/javascript; charset=utf-8",
+      "Cache-Control": "public, max-age=300",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function methodNotAllowed(): Response {
+  return new Response("Method not allowed.\n", { status: 405 });
+}
+
+function post(request: Request, handler: () => Promise<Response>): Promise<Response> | Response {
+  return request.method === "POST" ? handler() : methodNotAllowed();
+}
+
+/** Trading Max opens the link; nothing on the machine listens. */
+async function link(request: Request, env: Env): Promise<Response> {
+  if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+    return new Response("Expected a WebSocket upgrade.\n", { status: 426 });
+  }
+  const identity = await machineIdentity(request, env);
+  if (identity === null) return new Response("Unknown or revoked machine credential.\n", { status: 401 });
+  const forwarded = new Request(request);
+  forwarded.headers.set(ACCOUNT_HEADER, identity.account);
+  if (identity.machine) forwarded.headers.set(MACHINE_HEADER, identity.machine);
+  else forwarded.headers.delete(MACHINE_HEADER);
+  forwarded.headers.delete("Authorization");
+  return env.HUBS.get(env.HUBS.idFromName(identity.account)).fetch(forwarded);
+}
+
+async function accountAction(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  lang: Lang,
+  action: string,
+): Promise<Response> {
+  if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return errorPage(lang, t(lang, "expired"), 403);
+  if (action === "/account/signout") return home303(clearSession());
+  const account = await sessionAccount(request, env);
+  if (account === null) return home303();
+  const id = (await fields(request)).id ?? "";
+  if (action === "/account/disconnect" && (await revokeAgent(env.DB, account, id))) {
+    console.log(JSON.stringify({ event: "agent_disconnected" }));
+    ctx.waitUntil(revokeGrants(env, account, id));
+  }
+  if (action === "/account/unlink" && (await revokeMachine(env.DB, account, id))) {
+    console.log(JSON.stringify({ event: "machine_unlinked" }));
+    await env.HUBS.get(env.HUBS.idFromName(account)).unlinked(id);
+  }
+  return home303();
+}
+
+function home303(cookie?: string): Response {
+  const headers = new Headers({ Location: "/" });
+  if (cookie) headers.set("Set-Cookie", cookie);
+  return new Response(null, { status: 303, headers });
+}
+
+/** The agent row already blocks the next call; this removes its tokens as well. */
+async function revokeGrants(env: Env, account: string, agent: string): Promise<void> {
+  let cursor: string | undefined;
+  do {
+    const grants = await env.OAUTH_PROVIDER.listUserGrants(account, cursor ? { cursor } : {});
+    for (const grant of grants.items) {
+      if ((grant.metadata as { agent?: string } | null)?.agent === agent) {
+        await env.OAUTH_PROVIDER.revokeGrant(grant.id, account);
+      }
+    }
+    cursor = grants.cursor;
+  } while (cursor);
+}

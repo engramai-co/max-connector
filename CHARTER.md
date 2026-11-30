@@ -73,9 +73,10 @@ The product has four moments, and each has one place where it happens.
 **Connect.** Two steps, each done once:
 
 1. In Trading Max, open **Settings → Connected AI** and choose **Connect**.
-   A page on `connect.tradingmax.engramai.co` opens. Sign in with a passkey and
-   confirm. Trading Max then keeps one outbound connection to the gateway.
-   Nothing on the user's machine is opened to the internet.
+   A page on `connect.tradingmax.engramai.co` opens with the code Trading Max
+   shows. Sign in with a passkey, or create an account with one, and confirm in
+   the same step. Trading Max then keeps one outbound connection to the
+   gateway. Nothing on the user's machine is opened to the internet.
 2. In the agent, add `https://connect.tradingmax.engramai.co/mcp`, or choose
    Trading Max in its connector directory. The agent opens the same site.
    Already signed in, the user chooses what the agent may read (portfolio,
@@ -104,6 +105,7 @@ English and Chinese, for both the agent and the website:
 
 | Situation | Result |
 | --- | --- |
+| Trading Max has not been linked to the account | `machine_not_linked`, saying where to link it |
 | Trading Max is not running | `machine_offline`, with the last time it was online |
 | Trading Max lost its connection | It reconnects by itself; calls during the gap get `machine_offline` |
 | Trading Max is too old for the contract | `machine_outdated`, naming the version needed |
@@ -350,16 +352,21 @@ cloud account service, is updated before any user outside Engram connects.
 
 **Authentication**
 
-- *Account.* Passkeys, with no passwords. Trading Max can issue a one-time
-  sign-in link to add a device or recover the account.
+- *Account.* Passkeys, with no passwords, registered for
+  `tradingmax.engramai.co` so that the main website could share them later.
+  Trading Max can issue a one-time sign-in link to add a device or recover the
+  account.
 - *Machine.* OAuth device authorization started from Trading Max. The
   long-lived machine credential rotates and is kept in the operating-system
   credential store. Phase 1 links one machine per account; linking again
   revokes the previous credential.
 - *Agents.* OAuth 2.1 with PKCE as the MCP authorization specification defines
-  it, with dynamic client registration and short-lived access tokens. Scopes
-  are `portfolio.read`, `memory.read`, `memory.draft` and `amounts.read`.
-  Revocation takes effect on the next call.
+  it, with client metadata documents or dynamic client registration and
+  short-lived access tokens. Scopes are `portfolio.read`, `memory.read`,
+  `memory.draft` and `amounts.read`. Each connected agent has a record on the
+  gateway that decides its access on every call, so a change or a revocation
+  takes effect on the next call. A connection lasts while the agent uses it at
+  least once a month.
 
 **Threats and controls**
 
@@ -428,6 +435,7 @@ provides.
 | 2026-11-30 | Engram runs the gateway and accounts; fact packs pass through in transit and are not stored; filtering stays on the machine | Active |
 | 2026-11-30 | Sign-in, evidence, the inbox and connected agents live on connect.tradingmax.engramai.co behind passkey sign-in | Active |
 | 2026-11-30 | The gateway is its own Worker, with its code in this repository; trading-max-site links to it | Active |
+| 2026-11-30 | Passkeys belong to `tradingmax.engramai.co`; an agent's access is the gateway's record of it, checked on every call | Active |
 
 ## 12. Open questions
 
