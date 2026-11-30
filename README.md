@@ -7,9 +7,11 @@ your [Trading Max](https://github.com/engramai-co/trading-max) portfolio and
 your own investment theses. Every figure it returns carries its source and
 as-of time. It cannot trade, and it never tells anyone to buy or sell.
 
-> **Status: design.** There is nothing to install yet. This repository holds
-> the [charter](CHARTER.md), the draft agent contract and the first
-> [milestones](https://github.com/engramai-co/max-connector/milestones).
+> **Status: M0 in progress.** The contract, the gateway and a synthetic
+> portfolio run on one machine; nothing is deployed yet. The
+> [charter](CHARTER.md) explains the design, and the
+> [milestones](https://github.com/engramai-co/max-connector/milestones) track
+> the work. To develop, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## What it promises
 
