@@ -1,6 +1,6 @@
 [project]
 name = "max-connector"
-version = "0.1.0"
+version = "0.2.0"
 description = "Contract, machine link and runtime for Max Connector"
 readme = "README.md"
 license = "Apache-2.0"

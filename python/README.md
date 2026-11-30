@@ -31,3 +31,11 @@ the synthetic portfolio. `unlink` revokes the credential and deletes the file.
 
 Add `--no-browser` to only print the address. All three commands take
 `--gateway`, such as `http://127.0.0.1:8787` for a local gateway.
+
+## Releases
+
+Tag `python-vX.Y.Z` on main, matching the version in `pyproject.toml`. The
+Release workflow runs the checks, builds the package and attaches the wheel, the
+source archive and `SHA256SUMS` to a GitHub release. Trading Max installs the
+wheel by URL and pins its hash, because its desktop build accepts only hashed,
+pre-built packages.

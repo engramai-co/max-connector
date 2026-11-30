@@ -1,0 +1,45 @@
+name: Release
+
+# Tag python-vX.Y.Z on main to publish the Python package as a release asset.
+# Trading Max pins the wheel by URL and hash.
+
+on:
+  push:
+    tags: ["python-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  wheel:
+    name: Python wheel
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: python/uv.lock
+      - name: The tag names the package version
+        run: |
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          test "python-v$version" = "$GITHUB_REF_NAME" || { echo "$GITHUB_REF_NAME does not match $version"; exit 1; }
+      - run: uv sync --frozen
+      - name: Contract files match the models
+        run: uv run --frozen max-connector export --check
+      - run: uv run --frozen pytest
+      - run: uv build
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum -- * > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" -- * \
+            --title "max-connector ${GITHUB_REF_NAME#python-v} (Python)" \
+            --notes "The max_connector package: contract models, machine link, device authorization and runtime. Install the wheel by URL and pin its SHA-256 from SHA256SUMS."

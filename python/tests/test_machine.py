@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 from collections.abc import AsyncIterator
 from http import HTTPStatus
 
@@ -10,7 +11,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from websockets.http11 import Request, Response
 
 from max_connector.contract.link import PING, PONG, Call, CloseCode, Hello, Welcome
-from max_connector.machine import LinkState, MachineLink, backoff
+from max_connector.machine import WIRE_LOG, LinkState, MachineLink, backoff
 from max_connector.sources.synthetic import SyntheticSource
 
 APP = "trading-max/1.97.0"
@@ -143,16 +144,26 @@ async def test_reconnects_after_a_dropped_connection():
 
 async def test_stops_for_good_when_outdated():
     gateway = FakeGateway(close_on_hello=CloseCode.MACHINE_OUTDATED)
-    async with running(gateway) as (_link, task):
+    async with running(gateway) as (link, task):
         assert await asyncio.wait_for(task, 5) is LinkState.OUTDATED
+        assert link.status.reason == "machine_outdated"
     assert gateway.sessions == 1
 
 
 async def test_stops_for_good_when_the_credential_is_refused():
     gateway = FakeGateway()
-    async with running(gateway, token="revoked") as (_link, task):
+    async with running(gateway, token="revoked") as (link, task):
         assert await asyncio.wait_for(task, 5) is LinkState.REVOKED
+        assert link.status.reason == "credential_refused"
     assert gateway.sessions == 0
+
+
+def test_the_wire_log_never_shows_frames_or_headers():
+    logging.getLogger().setLevel(logging.DEBUG)
+    try:
+        assert not WIRE_LOG.isEnabledFor(logging.DEBUG)
+    finally:
+        logging.getLogger().setLevel(logging.WARNING)
 
 
 async def test_heartbeat_keeps_a_healthy_link():

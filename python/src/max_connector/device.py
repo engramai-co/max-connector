@@ -125,7 +125,7 @@ async def request_code(
         raise _refused(status, payload)
     uri = payload.get("verification_uri")
     try:
-        return DeviceCode(
+        code = DeviceCode(
             device_code=payload["device_code"],
             user_code=payload["user_code"],
             verification_uri=uri,
@@ -135,6 +135,10 @@ async def request_code(
         )
     except (KeyError, ValueError):
         raise DeviceFlowError(_UNEXPECTED) from None
+    # The user signs in where this points, so it must be the gateway itself.
+    if not (_on(gateway, code.verification_uri) and _on(gateway, code.verification_uri_complete)):
+        raise DeviceFlowError(_UNEXPECTED)
+    return code
 
 
 async def poll_for_credential(
@@ -170,7 +174,10 @@ async def poll_for_credential(
             continue
         unanswered = 0
         if status == 200:
-            return _credential(payload)
+            credential = _credential(payload)
+            if not _on(gateway, credential.link_uri):
+                raise DeviceFlowError(_UNEXPECTED)
+            return credential
         error = payload.get("error")
         if error == "slow_down":
             interval += SLOW_DOWN_SECONDS
@@ -280,6 +287,12 @@ def _seconds(value: object, *, minimum: int) -> bool:
 
 def _allowed(url: object, secure: str, local: str) -> bool:
     return _visible(url) and _split(url, secure, local) is not None
+
+
+def _on(gateway: str, url: str) -> bool:
+    """Whether an address the gateway returned is on the gateway's own host."""
+    host = urllib.parse.urlsplit(gateway_origin(gateway)).netloc
+    return urllib.parse.urlsplit(url).netloc.lower() == host
 
 
 def _split(url: str, secure: str, local: str) -> urllib.parse.SplitResult | None:
