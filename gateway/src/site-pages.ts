@@ -72,8 +72,10 @@ export async function accountPage(env: Env, lang: Lang, account: string): Promis
     const rows = agents.map((agent) => {
       const used = agent.last_used_at ? t(lang, "lastUsed", { time: formatTime(agent.last_used_at) }) : t(lang, "neverUsed");
       const name = agent.domain ? `${escape(agent.name)} <span class="meta">${escape(agent.domain)}</span>` : escape(agent.name);
+      const next = agent.disclosure === "amounts" ? "ratios" : "amounts";
       return `<div class="row"><div>${name}<div class="meta">${escape(scopes(lang, agent))} · ${escape(used)}</div></div>
-<form method="post" action="/account/disconnect"><input type="hidden" name="id" value="${escape(agent.id)}"><button type="submit" class="danger">${h(lang, "disconnect")}</button></form></div>`;
+<div class="actions tight"><form method="post" action="/account/precision"><input type="hidden" name="id" value="${escape(agent.id)}"><input type="hidden" name="precision" value="${next}"><button type="submit">${h(lang, next === "amounts" ? "useAmounts" : "useRatios")}</button></form>
+<form method="post" action="/account/disconnect"><input type="hidden" name="id" value="${escape(agent.id)}"><button type="submit" class="danger">${h(lang, "disconnect")}</button></form></div></div>`;
     });
     sections.push(`<div class="list">${rows.join("")}</div>`);
   }

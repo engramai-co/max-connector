@@ -95,7 +95,11 @@ def _parser() -> argparse.ArgumentParser:
         help="Environment variable that holds the machine credential.",
     )
     machine.add_argument(
-        "--demo-base", help="Address of demo pages. Defaults to the gateway's /demo."
+        "--demo-base",
+        help=(
+            "Where evidence links point. Defaults to the gateway's own pages when linked to an "
+            "account with --credential-file, otherwise to its /demo pages."
+        ),
     )
     machine.set_defaults(run=_synthetic_machine)
     return parser
@@ -176,7 +180,7 @@ def _synthetic_machine(args: argparse.Namespace) -> int:
     link = MachineLink(
         args.url or (credential.link_uri if credential and not args.gateway else link_url(gateway)),
         lambda: token,
-        SyntheticSource(base_url=args.demo_base or f"{gateway}/demo"),
+        SyntheticSource(base_url=args.demo_base or (gateway if credential else f"{gateway}/demo")),
         f"max-connector-synthetic/{__version__}",
         on_status=report,
     )
