@@ -40,6 +40,7 @@ jobs:
         run: |
           cd dist
           sha256sum -- * > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" -- * \
+          gh release create "$GITHUB_REF_NAME" \
             --title "max-connector ${GITHUB_REF_NAME#python-v} (Python)" \
-            --notes "The max_connector package: contract models, machine link, device authorization and runtime. Install the wheel by URL and pin its SHA-256 from SHA256SUMS."
+            --notes "The max_connector package: contract models, machine link, device authorization and runtime. Install the wheel by URL and pin its SHA-256 from SHA256SUMS." \
+            -- *
