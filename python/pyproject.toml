@@ -15,6 +15,7 @@ max-connector = "max_connector.cli:main"
 
 [dependency-groups]
 dev = [
+    "hypothesis>=6.150,<7",
     "jsonschema>=4.25,<5",
     "pytest>=9,<10",
     "pytest-asyncio>=1.2,<2",
