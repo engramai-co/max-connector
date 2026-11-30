@@ -381,6 +381,9 @@ cloud account service, is updated before any user outside Engram connects.
 | A compromised gateway | Open source; nothing stored; the machine filters before sending and runs only contract tools; it cannot reach the broker. It could read packs in transit and forge approvals, which only change memory |
 | Denial of service | Cloudflare limits, per-agent rate limits, bounded concurrency on the machine |
 
+[docs/threat-model.md](docs/threat-model.md) expands this table: each threat with
+its control, the test that checks it and what is still open.
+
 ## 8. Platforms
 
 Checked on 30 November 2026. The M0 platform spike verifies and extends this.
