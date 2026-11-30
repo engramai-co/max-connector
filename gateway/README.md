@@ -21,3 +21,20 @@ npm run dev         # wrangler dev; copy .dev.vars.example to .dev.vars first
 
 Tokens are configured only as SHA-256 digests. Nothing here stores fact packs or
 logs their content.
+
+## Deploy
+
+The gateway runs as the Worker `max-connect` on
+`connect.tradingmax.engramai.co`, in the Cloudflare account that holds the
+engramai.co zone. Wrangler's login for that account is kept apart from the
+default one:
+
+```bash
+export XDG_CONFIG_HOME="$HOME/.local/state/max-connector/cloudflare"
+export CLOUDFLARE_ACCOUNT_ID=<the account that holds engramai.co>
+npx wrangler deploy
+```
+
+Set secrets with `npx wrangler secret put <NAME>`: `MACHINE_TOKENS` maps the
+digest of the demo machine's token to the `demo` account. Roll back with
+`npx wrangler rollback`.
