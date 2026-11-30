@@ -28,8 +28,14 @@ const INTERVAL = 5;
 const ALPHABET = "BCDFGHJKLMNPQRSTVWXZ";
 
 function userCode(): string {
-  const bytes = randomBytes(8);
-  const letters = [...bytes].map((byte) => ALPHABET[byte % ALPHABET.length]).join("");
+  // Rejection sampling on five random bits keeps every letter equally likely.
+  let letters = "";
+  while (letters.length < 8) {
+    for (const byte of randomBytes(16)) {
+      const value = byte & 0b11111;
+      if (value < ALPHABET.length && letters.length < 8) letters += ALPHABET[value];
+    }
+  }
   return `${letters.slice(0, 4)}-${letters.slice(4)}`;
 }
 
