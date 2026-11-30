@@ -2,6 +2,7 @@ import { env } from "cloudflare:test";
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import verifyExample from "../../contract/examples/verify.json";
 import { LINK } from "../src/contract";
 import { SoftwareAuthenticator } from "./authenticator";
 
@@ -443,5 +444,69 @@ describe("agents", () => {
       body: new URLSearchParams({ handle: "x", decision: "approve" }),
     });
     expect(response.status).toBe(403);
+  });
+});
+
+interface MachineCall {
+  id: string;
+  type: string;
+  tool: string;
+  grant: { agent: string; disclosure: string; scopes: string[] };
+}
+
+/** Link a machine that answers every call with a copy of the verify example. */
+async function serveMachine(credential: string) {
+  const link = await openLink(credential);
+  await link.welcome;
+  const calls: MachineCall[] = [];
+  link.socket?.addEventListener("message", (event: MessageEvent) => {
+    const call = JSON.parse(String(event.data)) as MachineCall;
+    if (call.type !== "call") return;
+    calls.push(call);
+    const pack = { ...structuredClone(verifyExample), tool: call.tool, disclosure: call.grant.disclosure };
+    link.socket?.send(JSON.stringify({ type: "result", id: call.id, pack }));
+  });
+  return calls;
+}
+
+describe("the owner's pages", () => {
+  it("changes an agent's precision from its next call", async () => {
+    const { browser } = await createAccount();
+    const machine = await linkMachine(browser);
+    const calls = await serveMachine(machine.access_token as string);
+    const agent = await connectAgent(browser);
+    const verify = () => mcp(agent.access_token, "tools/call", { name: "verify", arguments: { id: "ev_b4983a07bd0f" } });
+
+    expect((await verify()).status).toBe(200);
+    expect(calls.at(-1)?.grant.disclosure).toBe("ratios");
+
+    const home = await (await browser.fetch("/")).text();
+    expect(home).toContain("Allow amounts");
+    const id = /action="\/account\/precision"><input type="hidden" name="id" value="([^"]+)"/.exec(home)?.[1] as string;
+    expect((await browser.form("/account/precision", { id, precision: "amounts" })).status).toBe(303);
+    expect(await (await browser.fetch("/")).text()).toContain("Ratios only");
+
+    await verify();
+    expect(calls.at(-1)?.grant.disclosure).toBe("amounts");
+    expect(calls.at(-1)?.grant.scopes).toContain("amounts.read");
+  });
+
+  it("shows the fact behind a link only to its signed-in owner", async () => {
+    const { browser } = await createAccount();
+    const machine = await linkMachine(browser);
+    const calls = await serveMachine(machine.access_token as string);
+
+    const stranger = await (await exports.default.fetch(`${ORIGIN}/e/ev_b4983a07bd0f`)).text();
+    expect(stranger).toContain('data-steps="signin"');
+    expect(stranger).not.toContain("AMD is 6.2%");
+    expect(calls).toHaveLength(0);
+
+    const page = await browser.fetch("/e/ev_b4983a07bd0f");
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain("Your Trading Max");
+    expect(html).toContain("AMD is 6.2% of invested assets directly");
+    expect(calls[0]?.tool).toBe("verify");
+    expect(calls[0]?.grant.agent).toBe("owner");
   });
 });

@@ -249,6 +249,24 @@ export async function revokeAgent(db: D1Database, account: string, id: string): 
   return result.meta.changes === 1;
 }
 
+/** Change what precision an agent of this account gets, from its next call. */
+export async function setAgentPrecision(
+  db: D1Database,
+  account: string,
+  id: string,
+  disclosure: Disclosure,
+): Promise<boolean> {
+  const agent = await activeAgent(db, id);
+  if (agent === null || agent.account_id !== account) return false;
+  const scopes: Scope[] = agent.scopes.filter((scope) => scope !== "amounts.read");
+  if (disclosure === "amounts") scopes.push("amounts.read");
+  const result = await db
+    .prepare("UPDATE agents SET disclosure = ?, scopes = ? WHERE id = ? AND account_id = ? AND revoked_at IS NULL")
+    .bind(disclosure, JSON.stringify(scopes), id, account)
+    .run();
+  return result.meta.changes === 1;
+}
+
 // Calls
 
 export function recordCall(

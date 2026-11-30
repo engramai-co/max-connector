@@ -1,5 +1,5 @@
 /** Everything that is not the OAuth-protected MCP endpoint: pages, linking and the demo. */
-import { revokeAgent, revokeMachine } from "./accounts";
+import { revokeAgent, revokeMachine, setAgentPrecision } from "./accounts";
 import { machineIdentity } from "./auth";
 import { authorize } from "./authorize";
 import { CLIENT_SCRIPT } from "./client";
@@ -12,7 +12,7 @@ import { DEMO_INSTRUCTIONS, handleMcp, type McpContext } from "./mcp";
 import { evidencePage } from "./pages";
 import { passkeyRoute } from "./passkeys";
 import { clearSession, sessionAccount } from "./session";
-import { accountPage, homePage } from "./site-pages";
+import { accountPage, homePage, signInPage } from "./site-pages";
 import { errorPage, language, t, type Lang } from "./ui";
 import { fields, sameOrigin } from "./util";
 
@@ -25,6 +25,15 @@ const DEMO_GRANT: Grant = {
 };
 
 const EVIDENCE = /^\/demo\/e\/(ev_[0-9a-z]{4,40})$/;
+const OWN_EVIDENCE = /^\/e\/(ev_[0-9a-z]{4,40})$/;
+
+/** The owner reads their own evidence at full precision, as in Trading Max. */
+const OWNER_GRANT: Grant = {
+  agent: "owner",
+  agent_name: "Account owner",
+  scopes: ["portfolio.read", "memory.read", "amounts.read"],
+  disclosure: "amounts",
+};
 
 export const site = {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -66,11 +75,14 @@ export const site = {
         return post(request, () => unlinkMachine(request, env));
       case "/account/signout":
       case "/account/disconnect":
+      case "/account/precision":
       case "/account/unlink":
         return post(request, () => accountAction(request, env, ctx, lang, url.pathname));
     }
     const passkey = await passkeyRoute(request, env, url.pathname);
     if (passkey !== null) return passkey;
+    const own = OWN_EVIDENCE.exec(url.pathname);
+    if (own?.[1] && request.method === "GET") return ownEvidence(request, env, lang, own[1]);
     const evidence = EVIDENCE.exec(url.pathname);
     if (evidence?.[1] && request.method === "GET") {
       return evidencePage(evidence[1], demo(env), "Synthetic demo · 合成数据演示");
@@ -92,6 +104,21 @@ async function home(request: Request, env: Env, lang: Lang): Promise<Response> {
   if (request.method !== "GET") return methodNotAllowed();
   const account = await sessionAccount(request, env);
   return account === null ? homePage(lang) : accountPage(env, lang, account);
+}
+
+/** The fact behind a link in an agent's answer, for the signed-in owner only. */
+async function ownEvidence(request: Request, env: Env, lang: Lang, id: string): Promise<Response> {
+  const account = await sessionAccount(request, env);
+  if (account === null) return signInPage(lang);
+  return evidencePage(
+    id,
+    {
+      hub: env.HUBS.get(env.HUBS.idFromName(account)),
+      grant: OWNER_GRANT,
+      deadlineMs: Number(env.CALL_DEADLINE_MS) || 15_000,
+    },
+    t(lang, "yourEvidence"),
+  );
 }
 
 function script(): Response {
@@ -138,10 +165,17 @@ async function accountAction(
   if (action === "/account/signout") return home303(clearSession());
   const account = await sessionAccount(request, env);
   if (account === null) return home303();
-  const id = (await fields(request)).id ?? "";
+  const input = await fields(request);
+  const id = input.id ?? "";
   if (action === "/account/disconnect" && (await revokeAgent(env.DB, account, id))) {
     console.log(JSON.stringify({ event: "agent_disconnected" }));
     ctx.waitUntil(revokeGrants(env, account, id));
+  }
+  if (action === "/account/precision") {
+    const precision = input.precision === "amounts" ? "amounts" : "ratios";
+    if (await setAgentPrecision(env.DB, account, id, precision)) {
+      console.log(JSON.stringify({ event: "agent_precision", precision }));
+    }
   }
   if (action === "/account/unlink" && (await revokeMachine(env.DB, account, id))) {
     console.log(JSON.stringify({ event: "machine_unlinked" }));

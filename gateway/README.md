@@ -27,6 +27,7 @@ npm run dev
 | `/device`, `/device/code`, `/device/token` | Device authorization: Trading Max asks for a code and the user confirms it |
 | `/link` | The WebSocket Trading Max opens with its machine credential |
 | `/machine/unlink` | Trading Max revokes its own credential |
+| `/e/<fact-id>` | The fact behind a link in an agent's answer, for the signed-in owner |
 | `/demo/mcp`, `/demo/e/<fact-id>` | The public demo on synthetic data, without sign-in |
 
 What it keeps: in D1, accounts, passkey public keys, the linked machine and a

@@ -77,11 +77,14 @@ const STRINGS = {
     lastUsed: "Last used {time}",
     neverUsed: "Not used yet",
     disconnect: "Disconnect",
+    useAmounts: "Allow amounts",
+    useRatios: "Ratios only",
     scopePortfolio: "Portfolio",
     scopeMemory: "Memory",
     scopeDraft: "Drafts",
     precisionRatios: "Ratios",
     precisionAmounts: "Amounts",
+    yourEvidence: "Your Trading Max",
     calls: "Recent calls",
     noCalls: "No calls yet.",
     callTime: "Time",
@@ -154,11 +157,14 @@ const STRINGS = {
     lastUsed: "上次使用 {time}",
     neverUsed: "尚未使用",
     disconnect: "断开",
+    useAmounts: "允许金额",
+    useRatios: "只给比例",
     scopePortfolio: "投资组合",
     scopeMemory: "投资记忆",
     scopeDraft: "起草",
     precisionRatios: "比例",
     precisionAmounts: "金额",
+    yourEvidence: "你的 Trading Max",
     calls: "最近调用",
     noCalls: "还没有调用。",
     callTime: "时间",
@@ -217,6 +223,8 @@ label.choice { display: flex; gap: 10px; align-items: flex-start; padding: 10px 
 label.choice input { margin-top: 4px; }
 label.choice small { display: block; color: var(--muted); font-size: 13px; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+.actions.tight { margin-top: 0; gap: 8px; flex-direction: column; align-items: stretch; }
+.actions.tight button { width: 100%; }
 button { font: inherit; font-weight: 500; padding: 9px 16px; border-radius: 8px; border: 1px solid var(--line);
   background: transparent; color: var(--fg); cursor: pointer; white-space: nowrap; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
