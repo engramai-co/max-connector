@@ -31,7 +31,7 @@ decisions, but neither is the centre of the product.
 People increasingly work inside general agents such as Grok, Muse, ChatGPT and
 Claude, and those agents reach outside capabilities through connectors. Max
 Connector turns Trading Max's facts and the user's investment memory into such
-a capability. Trading Max remains the engine and the place to look and approve.
+a capability. Trading Max remains the engine.
 
 ## 2. Product
 
@@ -46,57 +46,69 @@ and every disclosure under their control.
 2. *One memory across agents.* Theses and decision notes are plain Markdown
    owned by the user. Any connected agent can read them; agents can only draft.
 3. *You decide what is shared.* Access is per agent, scoped and revocable.
-   Agents see ratios by default. Every read is logged.
+   Agents see ratios by default. Every call is recorded.
 
 **Users**
 
 | Phase | Who | Condition |
 | --- | --- | --- |
 | 1 (M0–M2) | The Engram team | Daily use on real portfolios |
-| 2 (from M3) | Existing Trading Max users | They run an always-on Trading Max service |
-| Later | Others | Needs other data sources or a relay; each is a separate decision |
+| 2 (from M3) | Existing Trading Max users | Trading Max running: the desktop App while it is open, or an always-on Mac |
+| Later | Others | Needs other data sources; a separate decision |
 
 **Non-goals**
 
 - Order placement or any other write to a broker.
 - Buy, sell or position-size recommendations.
-- An Engram-run service that handles user data. The only Engram-hosted part in
-  Phase 1 is a public demo that serves synthetic data.
+- Storing portfolio data on Engram's servers. Fact packs pass through the
+  gateway and are not kept.
 - Brokers other than Trading 212 in Phases 1 and 2.
 - Replacing the Trading Max interface.
 - A general market-data API.
 
 ## 3. Experience
 
-The product has four moments.
+The product has four moments, and each has one place where it happens.
 
-**Connect.** Trading Max gains a *Connected AI* section. The user copies the
-connector address, or adds it to an agent directly where the agent allows it.
-Authorization is the most important screen. It names the agent and its
-provider and asks for:
+**Connect.** Two steps, each done once:
 
-- what the agent may read: portfolio, memory or both;
-- precision: ratios, or ratios and amounts;
-- whether it may draft theses and decision notes.
+1. In Trading Max, open **Settings → Connected AI** and choose **Connect**.
+   A page on `connect.tradingmax.engramai.co` opens. Sign in with a passkey and
+   confirm. Trading Max then keeps one outbound connection to the gateway.
+   Nothing on the user's machine is opened to the internet.
+2. In the agent, add `https://connect.tradingmax.engramai.co/mcp`, or choose
+   Trading Max in its connector directory. The agent opens the same site.
+   Already signed in, the user chooses what the agent may read (portfolio,
+   memory or both), the precision (ratios, or ratios and amounts) and whether
+   it may draft, then confirms.
 
-The section then lists each connected agent with its scopes, last access and
-recent reads, and revokes access in one action.
+The same site lists connected agents with their scopes, last use and recent
+calls, and revokes any of them in one action.
 
 **Ask.** The user asks in their own words. The agent calls a few coarse tools
 and answers with figures that cite fact IDs. It reports the user's own
 criteria and never recommends a trade.
 
 **Remember.** When the user says "note why I bought this", the agent calls
-`draft_thesis`. The draft goes to an approval inbox in Trading Max and stays
-inactive until the user approves, edits or rejects it there. Approval happens
-in Trading Max rather than in the agent because platforms differ: xAI's
-OpenAI-compatible Responses API, for example, does not support
-`require_approval` for remote MCP tools.
+`draft_thesis`. The draft appears in the inbox on the website, on any device,
+and stays inactive until the user approves, edits or rejects it there.
+Approval does not depend on the agent: xAI's OpenAI-compatible Responses API,
+for example, does not support `require_approval` for remote MCP tools.
 
-**Verify.** Each fact links to the exact chart or record in Trading Max. Links
-contain only an identifier and open only where the user can already reach
-their Trading Max, such as their private network. Agents can also call
-`verify` to fetch the original fact.
+**Verify.** Every fact links to `connect.tradingmax.engramai.co/e/<id>`. After
+sign-in the page shows the fact, its source, its as-of time and the data
+behind it, at the precision the agent had. It works on any device.
+
+**When something breaks.** Each failure has one cause and one message, in
+English and Chinese, for both the agent and the website:
+
+| Situation | Result |
+| --- | --- |
+| Trading Max is not running | `machine_offline`, with the last time it was online |
+| Trading Max lost its connection | It reconnects by itself; calls during the gap get `machine_offline` |
+| Trading Max is too old for the contract | `machine_outdated`, naming the version needed |
+| The agent's access was revoked or has expired | The agent is asked to reconnect |
+| The data behind a fact is no longer retained | `evidence_expired`, never a substitute |
 
 ## 4. Agent contract (draft v0)
 
@@ -106,9 +118,9 @@ their Trading Max, such as their private network. Agents can also call
   Ten task-shaped tools are harder to misuse than 31 fine-grained ones.
 - **Complete fact packs.** Each response stands alone: statements, values,
   units, as-of times, IDs, links, explicit gaps and usage guidance.
-- **One definition.** MCP tool descriptions, the OpenAPI document, agent skills
-  and the reference documentation are generated from one registry, so every
-  agent sees the same contract.
+- **One definition.** The contract is written once, as Pydantic models in this
+  repository. JSON Schema, the MCP tool list, the OpenAPI document, agent skills
+  and the reference documentation are generated from it.
 - **One calculation.** Trading Max remains the only place that calculates
   portfolio figures. The connector selects, filters and words them. A new
   figure, such as weights after a hypothetical trade, is added to Trading
@@ -131,8 +143,9 @@ their Trading Max, such as their private network. Agents can also call
 
 Statements come in English and Chinese; an optional `language` argument limits
 a pack to one. Tools that read accounts take an optional account scope. Errors
-use stable codes such as `snapshot_unavailable`, `not_held`, `scope_denied`,
-`source_unavailable`, `rate_limited` and `evidence_expired`.
+use stable codes such as `machine_offline`, `machine_outdated`,
+`snapshot_unavailable`, `not_held`, `scope_denied`, `rate_limited` and
+`evidence_expired`.
 
 ### Fact pack
 
@@ -157,7 +170,7 @@ use stable codes such as `snapshot_unavailable`, `not_held`, `scope_denied`,
       "as_of": "2026-11-30T21:00:00Z",
       "source": "Trading 212 positions; issuer fund holdings",
       "quality": "verified",
-      "link": "https://trading-max.your-tailnet.ts.net/e/ev_31b0"
+      "link": "https://connect.tradingmax.engramai.co/e/ev_31b0"
     }
   ],
   "missing": [
@@ -191,9 +204,9 @@ turn to within half of its last displayed digit and cites that fact's ID.
 | `ratios` (default) | Weights, returns, contributions, drawdowns, counts, dates, listings, public prices, theses | Money amounts, quantities, average purchase prices, cash, account identifiers |
 | `amounts` (opt-in per agent) | Everything above, plus amounts, quantities and average purchase prices | Account identifiers, credentials |
 
-The filter is the only path from a source to a response. Trading Max enforces
-the most permissive level held by any connected agent; the connector narrows it
-for each agent.
+Trading Max applies the filter before a pack leaves the machine, so under
+`ratios` amounts never reach the gateway. The gateway checks every pack
+against the exported schema, which encodes the same rule, before returning it.
 
 ## 5. Memory
 
@@ -231,8 +244,8 @@ revision: 3
 Why I hold it, in my own words.
 ```
 
-- **Drafts only.** The connector writes only to `inbox/`. Approval in Trading
-  Max moves a draft into `theses/` or `decisions/` and increments its revision.
+- **Drafts only.** Agent calls write only to `inbox/`. Approval on the website
+  moves a draft into `theses/` or `decisions/` and increments its revision.
 - **Checks report; they never edit.** The file stores the status the user sets:
   `active`, `closed` or `invalidated`. Structured conditions are evaluated
   deterministically and add computed flags such as `at_risk` or `review_due`.
@@ -244,84 +257,122 @@ Why I hold it, in my own words.
 ## 6. Architecture
 
 ```text
-Agent ──HTTPS──> tunnel ──> Max Connector (own process, loopback port)
-                              │ read-only connector credential
-                              ▼
-                            Trading Max API (loopback) ── worker, snapshots
-                            Trading Max web (private network) ── evidence, inbox
+Grok · Muse · ChatGPT · Claude · Codex          browser on any device
+              │ MCP over HTTPS, OAuth                 │ passkey sign-in
+              ▼                                       ▼
+Max Connect gateway · connect.tradingmax.engramai.co · Cloudflare Worker
+  accounts · agent grants · MCP endpoint · evidence, inbox and agent pages
+  one hub per account
+              ▲
+              │ one outbound WebSocket, opened by Trading Max
+              │
+Trading Max · desktop App while open, or an always-on Mac
+  connector runtime inside its API process: tools, disclosure filter, memory
 ```
 
-- **Own process.** The connector runs as its own service beside Trading Max's
-  API, web, worker and backup services, and the tunnel routes only the
-  connector's paths. Trading Max's service profile lets a private reverse
-  proxy expose only its web process, so that API credentials never reach a
-  browser. A separate process keeps the internet-facing part limited to a
-  read-only credential and memory drafts.
-- **Sources.** A `Source` protocol defines what the tools read.
-  `TradingMaxSource` calls Trading Max's API. `SyntheticSource` serves the
-  demo and the tests. Other sources, such as CSV or IBKR Flex statements, are
-  later decisions.
-- **Stack.** Python 3.12, uv, Pydantic and the official MCP Python SDK. This
-  matches Trading Max, so the two can share code and checks.
+Every path goes through the same two parts: the gateway and the Trading Max
+service. Compared with the first draft of this charter:
 
-Proposed layout:
+| | First draft | Now |
+| --- | --- | --- |
+| User setup | Always-on service, tunnel, connector service, private network on each device | Connect once in Trading Max; add one address to each agent |
+| Hops per agent call | Tunnel → connector process → Trading Max API | Gateway → Trading Max |
+| Credentials | Tunnel, connector-to-API, OAuth with a one-time code | One machine credential; OAuth |
+| Open ports on the user's machine | Connector paths through the tunnel | None |
+| Agent address | One per user | One for everyone, so it can be listed in connector directories |
+
+- **Gateway.** One Cloudflare Worker with a Durable Object per account that
+  holds the machine's WebSocket; D1 for accounts, machines, grants and call
+  metadata; Workers KV for OAuth tokens. MCP uses streamable HTTP without
+  sessions, so each call stands alone. OAuth uses Cloudflare's Workers OAuth
+  provider. The gateway serves the evidence, inbox and connected-agent pages
+  from the same origin, so one sign-in covers them.
+- **Machine link (`max.link.v0`).** Trading Max opens
+  `wss://connect.tradingmax.engramai.co/link` with its machine credential and
+  announces its protocol, contract and App version. Heartbeats run every 20
+  seconds, and the gateway marks the machine offline after two are missed.
+  Reconnection uses capped exponential backoff with jitter. Every call carries
+  an ID and a deadline. Writes carry idempotency keys, so a retried approval
+  never applies twice.
+- **Runtime in Trading Max.** One asyncio task in the API process. Tools read
+  Trading Max's published snapshots in-process, without loopback HTTP or a
+  second credential. It runs wherever the Trading Max API runs, including the
+  desktop App.
+- **Demo and canary.** A public demo at
+  `https://connect.tradingmax.engramai.co/demo/mcp` answers from synthetic
+  data without sign-in. A synthetic machine on the same path is probed every
+  five minutes, so a break shows there first.
+- **Stack.** Python 3.12, uv and Pydantic for the contract and the runtime,
+  matching Trading Max. TypeScript on Cloudflare Workers for the gateway,
+  matching the website's platform.
+
+**Repositories**
+
+| Repository | Owns |
+| --- | --- |
+| `max-connector` (this one, public) | Contract, gateway and its pages, the Python runtime package (link client, disclosure filter, memory store, grounding checks, synthetic source), evals, skills |
+| `trading-max` | Embedding the runtime and its source of facts, Settings → Connected AI, hypothetical weights, memory files, privacy text |
+| `trading-max-site` | Links from the main website to sign-in and connected agents |
+
+The gateway is a Worker of its own under the website's domain rather than part
+of the website's Worker. It needs its own origin for OAuth metadata, holds
+Durable Objects and a database the marketing site does not, and is the part
+whose code users should be able to read.
+
+Layout:
 
 ```text
-src/max_connector/
-  contract/    fact-pack and memory schemas, tool definitions
-  registry/    one registry → MCP, OpenAPI, skills, reference docs
-  server/      MCP (streamable HTTP) and OpenAPI apps, authorization, limits
-  disclosure/  the only path from a source to a response
-  sources/     Source protocol, Trading Max and synthetic sources
-  memory/      Markdown store, drafts, structured checks
-  verify/      grounding checks shared by evals and CI
-  audit/       per-call log
-skills/        generated Codex and Claude skills
-evals/         cross-agent cases on synthetic data
+contract/   exported JSON Schemas and tool list (generated; do not edit)
+python/     max_connector: contract models, registry, disclosure, grounding,
+            link client, sources, memory
+gateway/    Cloudflare Worker: OAuth, MCP endpoint, account hubs, web pages
+evals/      cross-agent cases on synthetic data
+skills/     generated Codex and Claude skills
 ```
-
-**Changes in Trading Max** (tracked here, implemented there):
-
-1. A read-only connector credential, accepted only by the routes the tools need.
-2. Read routes for the ten tools, each call pinned to one snapshot.
-3. Weights after a hypothetical trade, added to its calculation modules.
-4. An evidence route that opens the exact chart or record for a fact ID.
-5. *Connected AI* settings: agents, scopes, precision, reads and revocation.
-6. The approval inbox, and a journal that reads memory files.
-7. A connector service in the macOS service profile.
 
 ## 7. Security and privacy
 
-**What leaves the machine.** Only fact packs requested by an authorized agent,
-sent to that agent's provider. The provider's retention and training policies
-apply; the authorization screen names the recipient.
+**What Engram keeps**
 
-**Authorization.** OAuth 2.1 as the MCP authorization specification defines
-it, with one client per agent. The authorization page is public, so it first
-asks for a one-time code that only Trading Max shows. Platforms that accept
-only static credentials get a per-agent token with the same scopes. Scopes are
-`portfolio.read`, `memory.read`, `memory.draft` and `amounts.read`.
-Revocation takes effect on the next request.
+| Kept | Never kept |
+| --- | --- |
+| Account: passkey credential IDs and public keys | Fact packs and their figures |
+| The linked machine and a hash of its credential | Tool arguments, such as tickers |
+| Agent grants: agent, scopes, precision, drafting | Theses, drafts and notes |
+| Call metadata: time, agent, tool, outcome, latency; bounded retention | Broker credentials and account identifiers |
+
+Fact packs pass through the gateway in transit, encrypted on both legs, and
+are neither stored nor logged. Whatever an agent reads is then sent to that
+agent's provider under its terms; the consent page names the recipient.
+Connected AI is off by default, and turning it on is the user's consent to this
+flow. Trading Max's privacy statement, which currently says it operates no
+cloud account service, is updated before any user outside Engram connects.
+
+**Authentication**
+
+- *Account.* Passkeys, with no passwords. Trading Max can issue a one-time
+  sign-in link to add a device or recover the account.
+- *Machine.* OAuth device authorization started from Trading Max. The
+  long-lived machine credential rotates and is kept in the operating-system
+  credential store. Phase 1 links one machine per account; linking again
+  revokes the previous credential.
+- *Agents.* OAuth 2.1 with PKCE as the MCP authorization specification defines
+  it, with dynamic client registration and short-lived access tokens. Scopes
+  are `portfolio.read`, `memory.read`, `memory.draft` and `amounts.read`.
+  Revocation takes effect on the next call.
 
 **Threats and controls**
 
 | Threat | Control |
 | --- | --- |
-| Prompt injection makes an agent read or draft more than the user asked | Ratios by default, rate limits, drafts only, audit log |
+| Prompt injection makes an agent read or draft more than the user asked | Ratios by default, rate limits, drafts only, call history |
 | An agent publishes what it reads, for example in a public reply | Ratios by default; document which platforms can call connectors from public surfaces |
 | Instructions hidden in headlines, company descriptions or notes | Third-party text marked `untrusted`; guidance in every pack; injection evals |
-| A leaked token | Per-agent scopes, short-lived OAuth tokens, revocation |
-| A misconfigured tunnel | Only connector paths routed; an exposure check in the setup guide |
-| A compromised connector process | Read-only credential; a disclosure ceiling enforced by Trading Max; no broker credentials |
-
-**Logs.** The audit log records the time, agent, tool, normalized arguments,
-disclosure level, returned fact IDs and outcome. Draft text is kept only in
-the draft. The connector never receives conversation text, so it cannot log
-it. Retention is bounded.
-
-**Privacy policy.** Phase 1 does not change Trading Max's statement that it
-operates no cloud account service. A relay, or any Engram-run component that
-handles user data, needs its own decision record and a privacy update first.
+| A leaked agent token | Per-agent scopes, short-lived tokens, revocation |
+| A leaked machine credential | Rotation; one machine per account; linking again revokes it |
+| A call routed to the wrong account | Hubs keyed by account; every call carries account and grant, checked on both sides |
+| A compromised gateway | Open source; nothing stored; the machine filters before sending and runs only contract tools; it cannot reach the broker. It could read packs in transit and forge approvals, which only change memory |
+| Denial of service | Cloudflare limits, per-agent rate limits, bounded concurrency on the machine |
 
 ## 8. Platforms
 
@@ -334,17 +385,24 @@ Checked on 30 November 2026. The M0 platform spike verifies and extends this.
 | ChatGPT, Claude | MCP-based apps and connectors | To verify in the spike. |
 | Codex, Claude Code | MCP and skills | Used for dogfooding from M0. |
 
+Directory listings need one address for every user, which the gateway
+provides.
+
 ## 9. Milestones
 
 | Milestone | Exit criteria |
 | --- | --- |
-| M0 · Contract and demo | `max.facts.v0` published; ten tools served from synthetic data by a public HTTPS demo; Grok and two other agents answer the eval questions with grounded citations; offline evals run in CI |
-| M1 · Self-hosted read path | The Engram team uses it daily for two weeks on real portfolios; no amounts leak under `ratios`; revocation is immediate; reads are visible in Trading Max; only connector paths are public |
-| M2 · Investment memory | Journal notes migrated; drafts require approval; thesis and pre-trade checks are deterministic; no-advice evals pass |
-| M3 · Trading Max users | A non-developer completes setup from Trading Max; listed in at least one agent marketplace; documentation and privacy text updated |
+| M0 · Contract and gateway | `max.facts.v0` and `max.link.v0` published; the gateway serves MCP, and the public demo answers from synthetic data; Grok and two other agents answer the eval questions with grounded citations; offline evals run in CI |
+| M1 · Connect your Trading Max | Trading Max links in one step and answers through the gateway; agents connect with passkey sign-in and consent; evidence and connected-agent pages work on a phone; the Engram team uses it daily for two weeks; no amounts leak under `ratios`; revocation is immediate |
+| M2 · Investment memory | Journal notes migrated; drafts approved on the website; thesis and pre-trade checks are deterministic; no-advice evals pass |
+| M3 · Trading Max users | A non-developer completes setup unaided; privacy text updated; the website links to sign-in; listed in at least one agent directory |
 
 ## 10. Measures
 
+- **Setup.** From choosing Connect in Trading Max to a first grounded answer in
+  an agent: under three minutes.
+- **Reliability.** Link outages recover without user action; the demo chain is
+  probed every five minutes.
 - **Use.** Routine portfolio questions are asked in an agent instead of the App.
 - **Grounding.** Every figure in eval answers is grounded.
 - **Disclosure.** No amount, quantity or identifier leaves under `ratios` in
@@ -356,31 +414,37 @@ Checked on 30 November 2026. The M0 platform spike verifies and extends this.
 
 ## 11. Decision log
 
-| Date | Decision |
-| --- | --- |
-| 2026-11-30 | Pursue capability and memory together; Trading Max remains the engine and the place to look and approve |
-| 2026-11-30 | First users: the Engram team, then existing Trading Max users |
-| 2026-11-30 | Self-hosted first; no Engram-run component handles user data in Phase 1 |
-| 2026-11-30 | Agents see ratios unless the user opts a specific agent into amounts |
-| 2026-11-30 | Agent writes are limited to memory drafts that require approval, never broker actions |
-| 2026-11-30 | The connector runs as its own process and is the only public surface |
-| 2026-11-30 | Evidence links open the user's own Trading Max on their private network |
-| 2026-11-30 | Repository name `max-connector`; Apache License 2.0 |
+| Date | Decision | Status |
+| --- | --- | --- |
+| 2026-11-30 | Pursue capability and memory together; Trading Max remains the engine | Active |
+| 2026-11-30 | First users: the Engram team, then existing Trading Max users | Active |
+| 2026-11-30 | Agents see ratios unless the user opts a specific agent into amounts | Active |
+| 2026-11-30 | Agent writes are limited to memory drafts that require approval, never broker actions | Active |
+| 2026-11-30 | Repository name `max-connector`; Apache License 2.0 | Active |
+| 2026-11-30 | Self-hosted first, with no Engram-run component handling user data | Superseded by the gateway decision below |
+| 2026-11-30 | The connector runs as its own process and is the only public surface | Superseded: the connection is outbound and nothing is public on the machine |
+| 2026-11-30 | Evidence links open the user's own Trading Max on their private network | Superseded by evidence pages on the website |
+| 2026-11-30 | Trading Max opens one outbound connection to an Engram gateway, and tools run inside the Trading Max service | Active |
+| 2026-11-30 | Engram runs the gateway and accounts; fact packs pass through in transit and are not stored; filtering stays on the machine | Active |
+| 2026-11-30 | Sign-in, evidence, the inbox and connected agents live on connect.tradingmax.engramai.co behind passkey sign-in | Active |
+| 2026-11-30 | The gateway is its own Worker, with its code in this repository; trading-max-site links to it | Active |
 
 ## 12. Open questions
 
-1. Which authorization methods and approval features each platform supports.
-2. Evidence on devices outside the private network: public evidence pages
-   behind sign-in, or none.
-3. Where memory lives by default: the Trading Max state root, or a folder the
+1. Which authorization and approval features each platform supports, and
+   whether passkeys work inside each agent's sign-in window.
+2. Account deletion and export on the website.
+3. More than one machine per account.
+4. Where memory lives by default: the Trading Max state root, or a folder the
    user chooses, such as an Obsidian vault.
-4. The listing identity in memory files, aligned with Trading Max's listing
+5. The listing identity in memory files, aligned with Trading Max's listing
    resolver.
-5. Whether agents can call connectors while replying in public, and what to do
+6. Whether agents can call connectors while replying in public, and what to do
    about it.
-6. A relay for users without a tunnel, and its privacy terms.
-7. The next data source after Trading 212.
-8. The user-facing name.
+7. Approvals signed end to end with the user's passkey and verified by the
+   machine, so that the gateway cannot forge them.
+8. The next data source after Trading 212.
+9. The user-facing name.
 
 [tm-tools]: https://github.com/engramai-co/trading-max/blob/014298080944d46808824f8593d10c2ad25253df/services/api/trading_max_api/agent/tools.py
 [tm-checks]: https://github.com/engramai-co/trading-max/blob/014298080944d46808824f8593d10c2ad25253df/tools/assistant_eval_checks.py
