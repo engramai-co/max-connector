@@ -7,8 +7,10 @@ your [Trading Max](https://github.com/engramai-co/trading-max) portfolio and
 your own investment theses. Every figure it returns carries its source and
 as-of time. It cannot trade, and it never tells anyone to buy or sell.
 
-> **Status: M0 in progress.** The contract, the gateway and a synthetic
-> portfolio run on one machine; nothing is deployed yet. The
+> **Status: M0 and M1 in progress.** The gateway runs at
+> `connect.tradingmax.engramai.co` with passkey sign-in, device linking and
+> OAuth for agents. Trading Max itself connects once
+> [#8](https://github.com/engramai-co/max-connector/issues/8) lands. The
 > [charter](CHARTER.md) explains the design, and the
 > [milestones](https://github.com/engramai-co/max-connector/milestones) track
 > the work. To develop, see [CONTRIBUTING.md](CONTRIBUTING.md).

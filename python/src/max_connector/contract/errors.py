@@ -6,6 +6,7 @@ from typing import Literal
 
 ErrorCode = Literal[
     "machine_offline",
+    "machine_not_linked",
     "machine_outdated",
     "snapshot_unavailable",
     "not_held",
@@ -27,6 +28,13 @@ ERRORS: dict[str, dict[str, str]] = {
     "machine_offline": {
         "en": "Trading Max is offline. It was last online at {last_seen}.",
         "zh": "Trading Max 目前离线，上次在线时间是 {last_seen}。",
+    },
+    "machine_not_linked": {
+        "en": (
+            "Trading Max is not linked to this account yet. In Trading Max, open Settings, "
+            "Connected AI, and choose Connect."
+        ),
+        "zh": "Trading Max 还没有连接到这个账户。请在 Trading Max 中打开 设置 → 已连接的 AI，然后选择 连接。",
     },
     "machine_outdated": {
         "en": "Trading Max needs an update to answer this. Update to {required} or later.",
