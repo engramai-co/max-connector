@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "max-connect",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  // Production binds connect.tradingmax.engramai.co once the Engram Cloudflare
+  // account is ready:
+  // "routes": [{ "pattern": "connect.tradingmax.engramai.co", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [{ "name": "HUBS", "class_name": "AccountHub" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountHub"] }],
+  "vars": {
+    "DEMO_ACCOUNT": "demo",
+    "CALL_DEADLINE_MS": "15000"
+  },
+  // MACHINE_TOKENS and DEV_AGENT_TOKENS are secrets: wrangler secret put, or
+  // .dev.vars locally. See .dev.vars.example.
+  "observability": { "enabled": true }
+}
