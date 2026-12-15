@@ -1,6 +1,6 @@
 /** Everything that is not the OAuth-protected MCP endpoint: pages, linking and the demo. */
-import { revokeAgent, revokeMachine, setAgentPrecision } from "./accounts";
-import { machineIdentity } from "./auth";
+import { limitToRatios, machineAgents, revokeAgent, revokeMachine } from "./accounts";
+import { bearer, machineIdentity } from "./auth";
 import { authorize } from "./authorize";
 import { CLIENT_SCRIPT } from "./client";
 import type { Grant } from "./contract";
@@ -14,7 +14,7 @@ import { passkeyRoute } from "./passkeys";
 import { clearSession, sessionAccount } from "./session";
 import { accountPage, homePage, signInPage } from "./site-pages";
 import { errorPage, language, t, type Lang } from "./ui";
-import { fields, sameOrigin } from "./util";
+import { fields, json, sameOrigin, sha256Hex } from "./util";
 
 /** What anyone may read from the public demo: synthetic facts at ratio precision. */
 const DEMO_GRANT: Grant = {
@@ -27,12 +27,11 @@ const DEMO_GRANT: Grant = {
 const EVIDENCE = /^\/demo\/e\/(ev_[0-9a-z]{4,40})$/;
 const OWN_EVIDENCE = /^\/e\/(ev_[0-9a-z]{4,40})$/;
 
-/** The owner reads their own evidence at full precision, as in Trading Max. */
 const OWNER_GRANT: Grant = {
   agent: "owner",
   agent_name: "Account owner",
-  scopes: ["portfolio.read", "memory.read", "amounts.read"],
-  disclosure: "amounts",
+  scopes: ["portfolio.read"],
+  disclosure: "ratios",
 };
 
 export const site = {
@@ -71,6 +70,12 @@ export const site = {
             ? approveDevice(request, env)
             : Response.json({ error: "rate_limited" }, { status: 429 }),
         );
+      case "/machine/agents": {
+        if (request.method !== "GET") return methodNotAllowed();
+        const token = bearer(request);
+        const agents = token?.startsWith("mc_") ? await machineAgents(env.DB, await sha256Hex(token)) : null;
+        return agents === null ? json({ error: "unauthorized" }, 401) : json({ agents });
+      }
       case "/machine/unlink":
         return post(request, () => unlinkMachine(request, env));
       case "/account/signout":
@@ -168,17 +173,13 @@ async function accountAction(
   const input = await fields(request);
   const id = input.id ?? "";
   if (action === "/account/disconnect" && (await revokeAgent(env.DB, account, id))) {
-    console.log(JSON.stringify({ event: "agent_disconnected" }));
     ctx.waitUntil(revokeGrants(env, account, id));
   }
   if (action === "/account/precision") {
-    const precision = input.precision === "amounts" ? "amounts" : "ratios";
-    if (await setAgentPrecision(env.DB, account, id, precision)) {
-      console.log(JSON.stringify({ event: "agent_precision", precision }));
-    }
+    if (input.precision !== "ratios") return errorPage(lang, t(lang, "reconnectAmounts"), 400);
+    await limitToRatios(env.DB, account, id);
   }
   if (action === "/account/unlink" && (await revokeMachine(env.DB, account, id))) {
-    console.log(JSON.stringify({ event: "machine_unlinked" }));
     await env.HUBS.get(env.HUBS.idFromName(account)).unlinked(id);
   }
   return home303();

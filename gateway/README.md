@@ -26,14 +26,29 @@ npm run dev
 | `/mcp` | MCP for agents the user connected. `/authorize`, `/token`, `/register` and `/.well-known/` serve OAuth |
 | `/device`, `/device/code`, `/device/token` | Device authorization: Trading Max asks for a code and the user confirms it |
 | `/link` | The WebSocket Trading Max opens with its machine credential |
+| `GET /machine/agents` | The linked machine's bearer returns only active agents' names and disclosure levels |
 | `/machine/unlink` | Trading Max revokes its own credential |
-| `/e/<fact-id>` | The fact behind a link in an agent's answer, for the signed-in owner |
+| `/e/<fact-id>` | The matching fact or lead for the signed-in owner, at ratio precision |
 | `/demo/mcp`, `/demo/e/<fact-id>` | The public demo on synthetic data, without sign-in |
 
-What it keeps: in D1, accounts, passkey public keys, the linked machine and a
-hash of its credential, connected agents and call metadata for 30 days; in KV,
-OAuth clients and grants, with tokens stored only as hashes. It stores no fact
-packs and logs neither tool arguments nor pack content.
+## Access and privacy
+
+An agent that omits `scope` starts with `portfolio.read` and ratios. Explicit
+requests limit what the user can approve. Drafting and amounts each require
+opt-in. Issuance, refresh and every MCP request intersect token scopes with
+the active D1 grant. Reducing precision takes effect immediately. Sharing
+amounts again requires fresh consent.
+
+Passkeys require user verification. Migration `0002_access.sql` records hashes
+of consumed challenges until the daily cleanup and binds replacement approval
+to the machine shown. Relinking, including after unlinking, disconnects prior
+agents. Migration `0003_draft_consent.sql` removes the old preselected draft
+permission. Reconnect to opt in. Apply both migrations before using this version.
+
+D1 keeps accounts, passkey public keys, device authorizations, machine credential
+hashes, connected agents and 30 days of call metadata. KV keeps OAuth clients
+and grants with hashed tokens. The gateway stores no fact packs. Worker logs,
+invocation logs and traces are disabled, and query string redaction is enabled.
 
 ## Deploy
 

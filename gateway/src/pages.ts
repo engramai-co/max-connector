@@ -12,7 +12,7 @@ interface Value {
 interface Fact {
   id: string;
   text: { en?: string | null; zh?: string | null };
-  values: Value[];
+  values?: Value[];
   as_of: string;
   source: string;
 }
@@ -26,8 +26,8 @@ interface Lead {
 
 interface Pack {
   snapshot?: string | null;
-  facts: Fact[];
-  leads: Lead[];
+  facts?: Fact[];
+  leads?: Lead[];
 }
 
 const STATUS: Record<string, number> = {
@@ -53,7 +53,7 @@ export async function evidencePage(id: string, context: McpContext, label: strin
   if (reply.type === "error") {
     const message = describe(reply.code, {
       last_seen: reply.lastSeen ?? "an unknown time",
-      detail: reply.detail ?? "no detail",
+      detail: "no detail",
       required: "the latest version",
     });
     return page(label, message, "", STATUS[reply.code] ?? 502);
@@ -62,10 +62,10 @@ export async function evidencePage(id: string, context: McpContext, label: strin
     return page(label, describe("pack_rejected"), "", 502);
   }
   const pack = reply.pack as Pack;
-  const fact = pack.facts[0];
+  const fact = pack.facts?.find((item) => item.id === id);
   if (fact !== undefined) {
     const rows = [
-      ...fact.values.map((value) => row(value.name.replaceAll("_", " "), formatValue(value))),
+      ...(fact.values ?? []).map((value) => row(value.name.replaceAll("_", " "), formatValue(value))),
       row("As of", fact.as_of),
       row("Source", fact.source),
       ...(pack.snapshot ? [row("Snapshot", pack.snapshot)] : []),
@@ -73,7 +73,7 @@ export async function evidencePage(id: string, context: McpContext, label: strin
     ];
     return page(label, { en: fact.text.en ?? "", zh: fact.text.zh ?? "" }, rows.join(""), 200);
   }
-  const lead = pack.leads[0];
+  const lead = pack.leads?.find((item) => item.id === id);
   if (lead !== undefined) {
     const rows = [
       row("Publisher", lead.publisher),
@@ -144,7 +144,7 @@ dd { margin: 0; font-variant-numeric: tabular-nums; }
     status,
     headers: {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+      "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'",
       "Cache-Control": "no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",

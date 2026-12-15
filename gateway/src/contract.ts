@@ -9,8 +9,13 @@ import factsSchema from "../../contract/facts.schema.json";
 import linkContract from "../../contract/link.json";
 import toolCatalogue from "../../contract/tools.json";
 
-export type Scope = "portfolio.read" | "memory.read" | "memory.draft" | "amounts.read";
+export const SCOPES = ["portfolio.read", "memory.read", "memory.draft", "amounts.read"] as const;
+export type Scope = (typeof SCOPES)[number];
 export type Disclosure = "ratios" | "amounts";
+
+export function validScopes(value: unknown): value is Scope[] {
+  return Array.isArray(value) && value.every((scope) => SCOPES.includes(scope));
+}
 
 /** What one agent may see, as the user chose on Max Connect. */
 export interface Grant {
@@ -50,8 +55,10 @@ export function isWrite(name: string): boolean {
 }
 
 /** Amounts need both the grant's choice and the scope that allows it. */
-export function effectiveDisclosure(grant: Grant): Disclosure {
-  return grant.disclosure === "amounts" && grant.scopes.includes("amounts.read") ? "amounts" : "ratios";
+export function effectiveDisclosure(grant: Pick<Grant, "scopes" | "disclosure">): Disclosure {
+  return grant.disclosure === "amounts" && grant.scopes.includes("portfolio.read") && grant.scopes.includes("amounts.read")
+    ? "amounts"
+    : "ratios";
 }
 
 const packs = new Validator(factsSchema as unknown as Schema, "2020-12", false);
@@ -69,9 +76,13 @@ export function acceptablePack(pack: unknown, tool: string, grant: Grant): boole
 
 const messages = errorCatalogue.errors as Record<string, Localized>;
 
+export function errorCode(code: unknown): string {
+  return typeof code === "string" && Object.hasOwn(messages, code) ? code : "internal_error";
+}
+
 /** The one sentence an error shows, in English and Chinese. */
 export function describe(code: string, values: Record<string, string> = {}): Localized {
-  const template = messages[code] ?? (messages.internal_error as Localized);
+  const template = messages[errorCode(code)] as Localized;
   const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, key: string) => values[key] ?? "unknown");
   return { en: fill(template.en), zh: fill(template.zh) };
 }

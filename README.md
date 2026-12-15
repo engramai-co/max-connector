@@ -2,15 +2,16 @@
 
 ### Your portfolio and your reasons, in any agent.
 
-Max Connector lets AI agents such as Grok, Muse, ChatGPT, Claude and Codex read
-your [Trading Max](https://github.com/engramai-co/trading-max) portfolio and
-your own investment theses. Every figure it returns carries its source and
-as-of time. It cannot trade, and it never tells anyone to buy or sell.
+Max Connector lets an authorised MCP client ask about your
+[Trading Max](https://github.com/engramai-co/trading-max) portfolio. Every
+figure it returns carries its source and as-of time. It cannot trade, and
+it never tells anyone to buy or sell.
 
 > **Status: M0 and M1 in progress.** The gateway runs at
 > `connect.tradingmax.engramai.co` with passkey sign-in, device linking and
-> OAuth for agents. Trading Max itself connects once
-> [#8](https://github.com/engramai-co/max-connector/issues/8) lands. The
+> OAuth for agents. The [Trading Max integration](https://github.com/engramai-co/max-connector/issues/8)
+> requires a build that includes **Settings → Connected AI**. Investment memory
+> and individual client compatibility checks are still in progress. The
 > [charter](CHARTER.md) explains the design, and the
 > [milestones](https://github.com/engramai-co/max-connector/milestones) track
 > the work. To develop, see [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -43,12 +44,18 @@ Trading Max on your Mac
   Trading 212 data · fact packs · filtering · your theses
 ```
 
-Connecting takes two steps. Choose **Connect** in Trading Max and sign in with
-a passkey. Then add `https://connect.tradingmax.engramai.co/mcp` to your agent
-and choose what it may see. Nothing on your Mac is opened to the internet:
-Trading Max keeps one outbound connection, and figures are filtered before they
-leave it. Max Connect passes fact packs to your agent and keeps none of them.
-Whatever an agent reads is then handled by its provider under its terms.
+1. On the computer running a confirmed local Trading Max workspace, choose
+   **Settings → Connected AI → Connect**. Check the code and use a passkey
+   to approve the connection.
+2. Add `https://connect.tradingmax.engramai.co/mcp` to a client supporting
+   Streamable HTTP and OAuth with PKCE. Choose `portfolio.read` for read-only
+   portfolio access. Ask for your three largest direct holdings by weight and
+   follow a source link to check the figures.
+
+Trading Max keeps one outbound connection and filters figures locally.
+Max Connect passes fact packs to your agent and keeps none of them. The
+agent provider's terms apply to what it receives. Pause sharing in Trading
+Max or revoke one agent at [Max Connect](https://connect.tradingmax.engramai.co/).
 
 ## Example
 

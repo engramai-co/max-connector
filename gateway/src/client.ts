@@ -96,7 +96,7 @@ export const CLIENT_SCRIPT = String.raw`(() => {
       await post("/auth/register/verify", registration(credential));
     },
     async approve(button) {
-      await post("/device/approve", { code: button.dataset.code, decision: "approve" });
+      await post("/device/approve", { code: button.dataset.code, decision: "approve", replace: button.dataset.replace });
     },
     async deny(button) {
       await post("/device/approve", { code: button.dataset.code, decision: "deny" });
@@ -105,9 +105,22 @@ export const CLIENT_SCRIPT = String.raw`(() => {
 
   const explain = (status, error) => {
     if (error && error.name === "NotAllowedError") return status.dataset.cancelled;
+    if (error && error.code === "not_verified") return status.dataset.verification;
     if (error && error.code === "expired") return status.dataset.expired;
     return status.dataset.failed;
   };
+
+  const precision = document.querySelector("[data-precision]");
+  if (precision) {
+    const syncPrecision = () => {
+      const memoryOnly = document.querySelector('input[name="read"]:checked')?.value === "memory";
+      precision.disabled = memoryOnly;
+      precision.hidden = memoryOnly;
+      if (memoryOnly) precision.querySelector('[value="ratios"]').checked = true;
+    };
+    document.addEventListener("change", syncPrecision);
+    syncPrecision();
+  }
 
   document.addEventListener("click", async (event) => {
     const button = event.target instanceof Element ? event.target.closest("button[data-steps]") : null;
@@ -128,6 +141,10 @@ export const CLIENT_SCRIPT = String.raw`(() => {
       for (const name of names) await steps[name](button);
       window.location.assign(button.dataset.next || window.location.href);
     } catch (error) {
+      if (error.code === "confirm_replacement") {
+        window.location.reload();
+        return;
+      }
       if (status) status.textContent = explain(status, error);
       buttons.forEach((item) => {
         item.disabled = false;

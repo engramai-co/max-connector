@@ -3,7 +3,6 @@
  * asks for a code, opens the page with it, and polls until the user confirms there.
  */
 import {
-  claimDeviceCode,
   createDeviceCode,
   decideDeviceCode,
   deviceCodeByHash,
@@ -99,22 +98,17 @@ export async function deviceToken(request: Request, env: Env, ctx: ExecutionCont
     case "used":
       return oauthError("invalid_grant");
   }
-  if (row.account_id === null || !(await claimDeviceCode(env.DB, hash))) return oauthError("invalid_grant");
+  if (row.account_id === null) return oauthError("invalid_grant");
   const credential = `mc_${base64url(randomBytes(32))}`;
-  const linked = await linkMachine(env.DB, {
-    account: row.account_id,
-    credentialHash: await sha256Hex(credential),
-    name: row.machine_name,
-    app: row.app,
-  });
+  const machine = await linkMachine(env.DB, row, await sha256Hex(credential));
+  if (!machine) return oauthError("invalid_grant");
   const hub = env.HUBS.get(env.HUBS.idFromName(row.account_id));
   await hub.linked();
-  for (const previous of linked.replaced) ctx.waitUntil(hub.disconnect(previous));
-  console.log(JSON.stringify({ event: "machine_linked", replaced: linked.replaced.length }));
+  if (row.replaces_machine_id) ctx.waitUntil(hub.disconnect(row.replaces_machine_id));
   return json({
     access_token: credential,
     token_type: "Bearer",
-    machine_id: linked.id,
+    machine_id: machine,
     link_uri: `${env.PUBLIC_ORIGIN.replace(/^http/, "ws")}/link`,
   });
 }
@@ -127,10 +121,16 @@ export async function approveDevice(request: Request, env: Env): Promise<Respons
   const input = await fields(request);
   const code = normalizeUserCode(input.code ?? "");
   if (code === null) return json({ error: "expired" }, 400);
+  if (input.decision !== "approve" && input.decision !== "deny") return json({ error: "invalid_request" }, 400);
+  const replace = input.replace ?? null;
+  if (input.decision === "approve") {
+    const current = await linkedMachine(env.DB, account);
+    if ((current?.id ?? null) !== replace) return json({ error: "confirm_replacement" }, 409);
+  }
   const decided = await decideDeviceCode(
     env.DB,
     code,
-    input.decision === "approve" ? { status: "approved", account } : { status: "denied" },
+    input.decision === "approve" ? { status: "approved", account, replace } : { status: "denied" },
   );
   return decided ? json({ ok: true }) : json({ error: "expired" }, 409);
 }
@@ -140,10 +140,8 @@ export async function unlinkMachine(request: Request, env: Env): Promise<Respons
   const token = bearer(request);
   if (token === null || !token.startsWith("mc_")) return new Response(null, { status: 401 });
   const machine = await machineByCredential(env.DB, await sha256Hex(token));
-  if (machine === null) return new Response(null, { status: 401 });
-  await revokeMachine(env.DB, machine.account_id, machine.id);
+  if (!machine || !(await revokeMachine(env.DB, machine.account_id, machine.id))) return new Response(null, { status: 401 });
   await env.HUBS.get(env.HUBS.idFromName(machine.account_id)).unlinked(machine.id);
-  console.log(JSON.stringify({ event: "machine_unlinked" }));
   return new Response(null, { status: 204 });
 }
 
@@ -170,9 +168,9 @@ export async function devicePage(request: Request, env: Env, lang: Lang): Promis
         `<p class="warn">${h(lang, "linkReplaces", { name: current.name, date: formatDate(current.created_at) })}</p>`,
       );
     }
-    parts.push(
-      `<div class="actions">${stepButton(t(lang, "link"), "approve", { primary: true, data: { code } })}${stepButton(t(lang, "cancel"), "deny", { data: { code } })}</div>`,
-    );
+    const data: Record<string, string> = current ? { code, replace: current.id } : { code };
+    const confirm = stepButton(t(lang, current ? "replace" : "link"), "approve", { primary: true, data });
+    parts.push(`<div class="actions">${confirm}${stepButton(t(lang, "cancel"), "deny", { data: { code } })}</div>`);
   } else {
     parts.push(
       `<div class="actions">${stepButton(t(lang, "signInAndLink"), "signin approve", { primary: true, data: { code } })}</div>`,

@@ -1,5 +1,5 @@
 import { machineByCredential } from "./accounts";
-import type { Grant } from "./contract";
+import { effectiveDisclosure, validScopes, type Grant } from "./contract";
 import type { Env } from "./env";
 import { sha256Hex } from "./util";
 
@@ -11,7 +11,7 @@ import { sha256Hex } from "./util";
 
 export function bearer(request: Request): string | null {
   const header = request.headers.get("Authorization") ?? "";
-  const match = /^Bearer\s+(\S+)$/i.exec(header);
+  const match = /^Bearer[\t ]+([^\s,]+)$/i.exec(header);
   return match?.[1] ?? null;
 }
 
@@ -52,7 +52,8 @@ export interface AgentAccess {
 export async function devAgent(token: string, env: Env): Promise<AgentAccess | null> {
   if (!env.DEV_AGENT_TOKENS) return null;
   const entry = table<Grant & { account: string }>(env.DEV_AGENT_TOKENS)[await sha256Hex(token)];
-  if (!entry) return null;
+  if (!entry || !validScopes(entry.scopes)) return null;
   const { account, ...grant } = entry;
+  grant.disclosure = effectiveDisclosure(grant);
   return { account, grant };
 }

@@ -1,6 +1,7 @@
 import { exports } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 
+import eventsExample from "../../contract/examples/events.json";
 import holdingExample from "../../contract/examples/holding.json";
 import { LINK } from "../src/contract";
 
@@ -198,6 +199,18 @@ describe("link", () => {
     connection.socket.close(1000);
   });
 
+  it("withholds unrecognized errors and private detail from a machine", async () => {
+    const connection = await linked();
+    for (const code of ["private-error", "constructor", "invalid_arguments"]) {
+      const pending = callTool("/demo/mcp", "brief");
+      await connection.answer(() => ({ type: "error", code, detail: "private-detail" }));
+      const result = await pending;
+      expect(result.structuredContent?.error?.code).toBe(code === "invalid_arguments" ? code : "internal_error");
+      expect(JSON.stringify(result)).not.toContain("private-");
+    }
+    connection.socket.close(1000);
+  });
+
   it("gives amounts only to an agent granted them", async () => {
     const connection = await linked("machine-acct");
     const pending = callTool("/mcp", "holding", { ticker: "AMD" }, "agent-amounts");
@@ -263,6 +276,28 @@ describe("link", () => {
 });
 
 describe("demo evidence", () => {
+  it("selects the exact fact or lead and never substitutes another result", async () => {
+    const connection = await linked();
+    const lookup = async (id: string) => {
+      const pending = exports.default.fetch(`${ORIGIN}/demo/e/${id}`);
+      await connection.answer(() => ({ type: "result", pack: pack("verify", { leads: eventsExample.leads }) }));
+      const response = await pending;
+      return { status: response.status, html: await response.text() };
+    };
+    const fact = await lookup(holdingExample.facts[1]!.id);
+    expect(fact.status).toBe(200);
+    expect(fact.html).toContain(holdingExample.facts[1]!.text.en);
+    expect(fact.html).not.toContain(holdingExample.facts[0]!.text.en);
+    const lead = await lookup(eventsExample.leads[0]!.id);
+    expect(lead.status).toBe(200);
+    expect(lead.html).toContain(eventsExample.leads[0]!.headline);
+    expect(lead.html).not.toContain(holdingExample.facts[0]!.text.en);
+    const missing = await lookup("ev_unknown");
+    expect(missing.status).toBe(404);
+    expect(missing.html).not.toContain("AMD");
+    connection.socket.close(1000);
+  });
+
   it("shows the fact behind a link", async () => {
     const connection = await linked();
     const id = holdingExample.facts[0]?.id ?? "";

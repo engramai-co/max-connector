@@ -16,20 +16,22 @@ const STRINGS = {
   en: {
     tagline: "Your Trading Max, in the AI agents you use.",
     signInTitle: "Sign in to Max Connect",
-    signInLead: "Max Connect links your Trading Max to the AI agents you use. Sign in with a passkey; there is no password.",
+    signInLead: "Use a passkey to sign in or create an account. Your device will ask you to verify it’s you.",
     signIn: "Sign in with a passkey",
     newHere: "New to Max Connect?",
     createAccount: "Create an account",
     source: "Source code",
     cancelled: "Sign-in was cancelled.",
+    verificationFailed: "Verify with your fingerprint, face or device PIN, then try again.",
     failed: "That did not work. Try again.",
     unsupported: "This browser does not support passkeys.",
     expired: "This page has expired. Start again.",
     signOut: "Sign out",
     // Device linking
     linkTitle: "Link Trading Max",
-    linkLead: "Check that Trading Max shows this code.",
-    linkReplaces: "This replaces {name}, linked on {date}.",
+    linkLead: "Only continue if you started this link in Trading Max and both codes match.",
+    linkReplaces: "This replaces {name}, linked on {date}, and disconnects all agents. Reconnect each agent to share this portfolio.",
+    replace: "Replace linked machine",
     link: "Link",
     signInAndLink: "Sign in and link",
     createAndLink: "Create an account and link",
@@ -77,7 +79,7 @@ const STRINGS = {
     lastUsed: "Last used {time}",
     neverUsed: "Not used yet",
     disconnect: "Disconnect",
-    useAmounts: "Allow amounts",
+    reconnectAmounts: "To share amounts, reconnect from the agent and approve amounts.",
     useRatios: "Ratios only",
     scopePortfolio: "Portfolio",
     scopeMemory: "Memory",
@@ -99,19 +101,21 @@ const STRINGS = {
   zh: {
     tagline: "在你使用的 AI 里，读取你的 Trading Max。",
     signInTitle: "登录 Max Connect",
-    signInLead: "Max Connect 把你的 Trading Max 连接到你使用的 AI。使用通行密钥登录，无需密码。",
+    signInLead: "用通行密钥登录或创建账户。设备会要求你验证身份。",
     signIn: "使用通行密钥登录",
     newHere: "第一次使用？",
     createAccount: "创建账户",
     source: "源代码",
     cancelled: "登录已取消。",
+    verificationFailed: "请用指纹、面容或设备密码验证身份后重试。",
     failed: "没有成功，请重试。",
     unsupported: "这个浏览器不支持通行密钥。",
     expired: "页面已过期，请重新开始。",
     signOut: "退出登录",
     linkTitle: "连接 Trading Max",
-    linkLead: "请确认 Trading Max 显示的是这个代码。",
-    linkReplaces: "这会替换 {date} 连接的 {name}。",
+    linkLead: "只有在你本人从 Trading Max 发起连接且两边的代码一致时才继续。",
+    linkReplaces: "这会替换 {date} 连接的 {name}，并断开所有 AI。要分享这个投资组合，请逐一重新连接。",
+    replace: "替换已连接的设备",
     link: "连接",
     signInAndLink: "登录并连接",
     createAndLink: "创建账户并连接",
@@ -157,7 +161,7 @@ const STRINGS = {
     lastUsed: "上次使用 {time}",
     neverUsed: "尚未使用",
     disconnect: "断开",
-    useAmounts: "允许金额",
+    reconnectAmounts: "如需分享金额，请从 AI 重新连接并授权读取金额。",
     useRatios: "只给比例",
     scopePortfolio: "投资组合",
     scopeMemory: "投资记忆",
@@ -295,7 +299,7 @@ ${body}
 
 /** Status text the browser script fills in, in the page's language. */
 export function status(lang: Lang): string {
-  return `<p class="status" role="status" data-status data-cancelled="${h(lang, "cancelled")}" data-failed="${h(lang, "failed")}" data-unsupported="${h(lang, "unsupported")}" data-expired="${h(lang, "expired")}"></p>`;
+  return `<p class="status" role="status" data-status data-cancelled="${h(lang, "cancelled")}" data-verification="${h(lang, "verificationFailed")}" data-failed="${h(lang, "failed")}" data-unsupported="${h(lang, "unsupported")}" data-expired="${h(lang, "expired")}"></p>`;
 }
 
 /** A button that runs passkey and approval steps in the browser, then goes to \`next\`. */

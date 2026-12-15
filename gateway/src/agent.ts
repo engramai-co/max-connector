@@ -1,12 +1,12 @@
-/** The MCP endpoint for agents the user connected with OAuth. */
+import { OAuthError, type OAuthResourceContext, type TokenExchangeCallbackOptions } from "@cloudflare/workers-oauth-provider";
+
 import { activeAgent, recordCall } from "./accounts";
 import type { AgentAccess } from "./auth";
-import type { Grant } from "./contract";
+import { effectiveDisclosure, validScopes, type Grant } from "./contract";
 import type { Env } from "./env";
 import { allowed } from "./limits";
 import { handleMcp } from "./mcp";
 
-/** What a grant carries: the account and the agent row that decides its access. */
 export interface AgentProps {
   account: string;
   agent: string;
@@ -14,30 +14,51 @@ export interface AgentProps {
 
 type Props = AgentProps | AgentAccess;
 
+async function currentAccess(
+  env: Env,
+  props: AgentProps,
+  { userId, clientId }: { userId?: string; clientId?: string },
+  tokenScopes: string[],
+) {
+  if (!props || typeof props.agent !== "string" || userId !== props.account || !validScopes(tokenScopes)) return null;
+  const agent = await activeAgent(env.DB, props.agent);
+  if (agent === null || agent.account_id !== userId || agent.client_id !== clientId) return null;
+  const scopes = agent.scopes.filter((scope) => tokenScopes.includes(scope));
+  const disclosure = effectiveDisclosure({ scopes, disclosure: agent.disclosure });
+  const grant: Grant = {
+    agent: agent.id,
+    agent_name: agent.name.slice(0, 128) || "Agent",
+    scopes: scopes.filter((scope) => scope !== "amounts.read" || disclosure === "amounts"),
+    disclosure,
+  };
+  return { grant, machine: agent.machine };
+}
+
+export async function issueToken(options: TokenExchangeCallbackOptions<Env>) {
+  const access = await currentAccess(options.env, options.props, options, options.requestedScope);
+  if (!access) throw new OAuthError("invalid_grant", { description: "Reconnect this agent to Trading Max." });
+  if (!access.grant.scopes.length) throw new OAuthError("invalid_scope", { description: "No requested scope is active." });
+  return { accessTokenScope: access.grant.scopes };
+}
+
 export const agentApi = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext<Props>): Promise<Response> {
-    const props = ctx.props;
+  async fetch(request: Request, env: Env, ctx: OAuthResourceContext<Props>): Promise<Response> {
+    const { props, auth } = ctx;
     const hub = env.HUBS.get(env.HUBS.idFromName(props.account));
     const deadlineMs = Number(env.CALL_DEADLINE_MS) || 15_000;
     if ("grant" in props) {
-      // A development token: tests and local development only.
+      if (!env.DEV_AGENT_TOKENS || auth.userId !== undefined) return disconnected(env);
       return handleMcp(request, { hub, grant: props.grant, deadlineMs });
     }
-    const agent = await activeAgent(env.DB, props.agent);
-    if (agent === null || agent.account_id !== props.account) return disconnected(env);
-    const grant: Grant = {
-      agent: agent.id,
-      agent_name: agent.name.slice(0, 128) || "Agent",
-      scopes: agent.scopes,
-      disclosure: agent.disclosure,
-    };
+    const access = await currentAccess(env, props, auth, auth.scope);
+    if (!access) return disconnected(env);
     return handleMcp(request, {
       hub,
-      grant,
+      ...access,
       deadlineMs,
-      limit: () => allowed(env.AGENT_LIMIT, agent.id),
+      limit: () => allowed(env.AGENT_LIMIT, props.agent),
       record: (tool, outcome, ms) =>
-        ctx.waitUntil(recordCall(env.DB, { account: props.account, agent: agent.id, tool, outcome, ms })),
+        ctx.waitUntil(recordCall(env.DB, { account: props.account, agent: props.agent, tool, outcome, ms })),
     });
   },
 };

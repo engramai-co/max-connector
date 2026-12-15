@@ -9,7 +9,7 @@ import type { AuthenticationResponseJSON, RegistrationResponseJSON } from "@simp
 
 import { createAccountWithPasskey, findPasskey, usePasskey } from "./accounts";
 import type { Env } from "./env";
-import { challengeCookie, clearChallenge, readChallenge, sessionCookie } from "./session";
+import { challengeCookie, clearChallenge, consumeChallenge, sessionCookie } from "./session";
 import { json, sameOrigin } from "./util";
 
 /** The relying party: the public host, or a parent domain of it set in PASSKEY_RP_ID. */
@@ -46,14 +46,14 @@ export async function passkeyRoute(request: Request, env: Env, pathname: string)
         userName: `Trading Max · ${date}`,
         userDisplayName: `Trading Max · ${date}`,
         attestationType: "none",
-        authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
         supportedAlgorithmIDs: ALGORITHMS,
       });
       const cookie = await challengeCookie(env, { kind: "register", challenge: options.challenge });
       return json(options, 200, { "Set-Cookie": cookie });
     }
     case "/auth/register/verify": {
-      const challenge = await readChallenge(request, env, "register");
+      const challenge = await consumeChallenge(request, env, "register");
       const response = await body<RegistrationResponseJSON>(request);
       if (challenge === null) return fail("expired");
       if (response === null) return fail("invalid_request");
@@ -64,7 +64,7 @@ export async function passkeyRoute(request: Request, env: Env, pathname: string)
           expectedChallenge: challenge.challenge,
           expectedOrigin: env.PUBLIC_ORIGIN,
           expectedRPID: rpID,
-          requireUserVerification: false,
+          requireUserVerification: true,
           supportedAlgorithmIDs: ALGORITHMS,
         });
       } catch {
@@ -79,16 +79,15 @@ export async function passkeyRoute(request: Request, env: Env, pathname: string)
         counter: credential.counter,
         transports: credential.transports ?? [],
       });
-      console.log(JSON.stringify({ event: "account_created" }));
       return signedIn(env, account);
     }
     case "/auth/signin/options": {
-      const options = await generateAuthenticationOptions({ rpID, allowCredentials: [], userVerification: "preferred" });
+      const options = await generateAuthenticationOptions({ rpID, allowCredentials: [], userVerification: "required" });
       const cookie = await challengeCookie(env, { kind: "sign-in", challenge: options.challenge });
       return json(options, 200, { "Set-Cookie": cookie });
     }
     case "/auth/signin/verify": {
-      const challenge = await readChallenge(request, env, "sign-in");
+      const challenge = await consumeChallenge(request, env, "sign-in");
       const response = await body<AuthenticationResponseJSON>(request);
       if (challenge === null) return fail("expired");
       if (response === null || typeof response.id !== "string") return fail("invalid_request");
@@ -101,7 +100,7 @@ export async function passkeyRoute(request: Request, env: Env, pathname: string)
           expectedChallenge: challenge.challenge,
           expectedOrigin: env.PUBLIC_ORIGIN,
           expectedRPID: rpID,
-          requireUserVerification: false,
+          requireUserVerification: true,
           credential: {
             id: passkey.id,
             publicKey: new Uint8Array(passkey.public_key),
@@ -113,7 +112,7 @@ export async function passkeyRoute(request: Request, env: Env, pathname: string)
         return fail("not_verified");
       }
       if (!verification.verified) return fail("not_verified");
-      await usePasskey(env.DB, passkey.id, verification.authenticationInfo.newCounter);
+      if (!(await usePasskey(env.DB, passkey.id, verification.authenticationInfo.newCounter))) return fail("not_verified");
       return signedIn(env, passkey.account_id);
     }
   }
