@@ -5,6 +5,8 @@ import { escape, formatDate, formatTime, h, page, status, stepButton, t, type La
 
 const SOURCE = "https://github.com/engramai-co/max-connector";
 
+export type LanguageQuery = "" | `?lang=${Lang}`;
+
 /** Sign in or create an account, then reload the page that asked for it. */
 export function signInPage(lang: Lang, heading?: string): Response {
   const title = heading ?? t(lang, "signInTitle");
@@ -43,7 +45,7 @@ function scopes(lang: Lang, agent: AgentRow): string {
   return parts.join(" · ");
 }
 
-export async function accountPage(env: Env, lang: Lang, account: string): Promise<Response> {
+export async function accountPage(env: Env, lang: Lang, account: string, query: LanguageQuery): Promise<Response> {
   const [machine, agents, calls] = await Promise.all([
     linkedMachine(env.DB, account),
     activeAgents(env.DB, account),
@@ -62,7 +64,7 @@ export async function accountPage(env: Env, lang: Lang, account: string): Promis
         ? t(lang, "offlineSince", { time: formatTime(Date.parse(live.lastSeen)) })
         : t(lang, "offline");
     sections.push(`<div class="list"><div class="row"><div>${escape(machine.name)}<div class="meta">${escape(state)} · ${escape(machine.app)} · ${h(lang, "linkedOn", { date: formatDate(machine.created_at) })}</div></div>
-<form method="post" action="/account/unlink"><input type="hidden" name="id" value="${escape(machine.id)}"><button type="submit" class="danger">${h(lang, "unlink")}</button></form></div></div>`);
+<form method="post" action="/account/unlink${query}"><input type="hidden" name="id" value="${escape(machine.id)}"><button type="submit" class="danger">${h(lang, "unlink")}</button></form></div></div>`);
   }
 
   sections.push(`<h2>${h(lang, "agents")}</h2>`);
@@ -72,12 +74,17 @@ export async function accountPage(env: Env, lang: Lang, account: string): Promis
     const rows = agents.map((agent) => {
       const used = agent.last_used_at ? t(lang, "lastUsed", { time: formatTime(agent.last_used_at) }) : t(lang, "neverUsed");
       const name = agent.domain ? `${escape(agent.name)} <span class="meta">${escape(agent.domain)}</span>` : escape(agent.name);
-      const next = agent.disclosure === "amounts" ? "ratios" : "amounts";
+      const precision = agent.disclosure === "amounts"
+        ? `<form method="post" action="/account/precision${query}"><input type="hidden" name="id" value="${escape(agent.id)}"><input type="hidden" name="precision" value="ratios"><button type="submit">${h(lang, "useRatios")}</button></form>`
+        : "";
       return `<div class="row"><div>${name}<div class="meta">${escape(scopes(lang, agent))} · ${escape(used)}</div></div>
-<div class="actions tight"><form method="post" action="/account/precision"><input type="hidden" name="id" value="${escape(agent.id)}"><input type="hidden" name="precision" value="${next}"><button type="submit">${h(lang, next === "amounts" ? "useAmounts" : "useRatios")}</button></form>
-<form method="post" action="/account/disconnect"><input type="hidden" name="id" value="${escape(agent.id)}"><button type="submit" class="danger">${h(lang, "disconnect")}</button></form></div></div>`;
+<div class="actions tight">${precision}
+<form method="post" action="/account/disconnect${query}"><input type="hidden" name="id" value="${escape(agent.id)}"><button type="submit" class="danger">${h(lang, "disconnect")}</button></form></div></div>`;
     });
     sections.push(`<div class="list">${rows.join("")}</div>`);
+    if (agents.some((agent) => agent.disclosure === "ratios" && agent.scopes.includes("portfolio.read"))) {
+      sections.push(`<p class="meta">${h(lang, "reconnectAmounts")}</p>`);
+    }
   }
 
   sections.push(`<h2>${h(lang, "calls")}</h2>`);
@@ -97,7 +104,7 @@ export async function accountPage(env: Env, lang: Lang, account: string): Promis
   }
 
   sections.push(
-    `<form method="post" action="/account/signout" class="actions"><button type="submit">${h(lang, "signOut")}</button></form>`,
+    `<form method="post" action="/account/signout${query}" class="actions"><button type="submit">${h(lang, "signOut")}</button></form>`,
     `<p class="note"><a href="${SOURCE}">${h(lang, "source")}</a></p>`,
   );
   return page(lang, "Max Connect", sections.join("\n"), { brand: false });

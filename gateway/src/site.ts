@@ -1,6 +1,6 @@
 /** Everything that is not the OAuth-protected MCP endpoint: pages, linking and the demo. */
-import { revokeAgent, revokeMachine, setAgentPrecision } from "./accounts";
-import { machineIdentity } from "./auth";
+import { limitToRatios, machineAgents, revokeAgent, revokeMachine } from "./accounts";
+import { bearer, machineIdentity } from "./auth";
 import { authorize } from "./authorize";
 import { CLIENT_SCRIPT } from "./client";
 import type { Grant } from "./contract";
@@ -12,9 +12,9 @@ import { DEMO_INSTRUCTIONS, handleMcp, type McpContext } from "./mcp";
 import { evidencePage } from "./pages";
 import { passkeyRoute } from "./passkeys";
 import { clearSession, sessionAccount } from "./session";
-import { accountPage, homePage, signInPage } from "./site-pages";
+import { accountPage, homePage, signInPage, type LanguageQuery } from "./site-pages";
 import { errorPage, language, t, type Lang } from "./ui";
-import { fields, sameOrigin } from "./util";
+import { fields, json, sameOrigin, sha256Hex } from "./util";
 
 /** What anyone may read from the public demo: synthetic facts at ratio precision. */
 const DEMO_GRANT: Grant = {
@@ -27,12 +27,11 @@ const DEMO_GRANT: Grant = {
 const EVIDENCE = /^\/demo\/e\/(ev_[0-9a-z]{4,40})$/;
 const OWN_EVIDENCE = /^\/e\/(ev_[0-9a-z]{4,40})$/;
 
-/** The owner reads their own evidence at full precision, as in Trading Max. */
 const OWNER_GRANT: Grant = {
   agent: "owner",
   agent_name: "Account owner",
-  scopes: ["portfolio.read", "memory.read", "amounts.read"],
-  disclosure: "amounts",
+  scopes: ["portfolio.read"],
+  disclosure: "ratios",
 };
 
 export const site = {
@@ -41,7 +40,7 @@ export const site = {
     const lang = language(request);
     switch (url.pathname) {
       case "/":
-        return home(request, env, lang);
+        return home(request, env, url, lang);
       case "/healthz":
         return new Response("ok\n");
       case "/static/connect.js":
@@ -71,13 +70,19 @@ export const site = {
             ? approveDevice(request, env)
             : Response.json({ error: "rate_limited" }, { status: 429 }),
         );
+      case "/machine/agents": {
+        if (request.method !== "GET") return methodNotAllowed();
+        const token = bearer(request);
+        const agents = token?.startsWith("mc_") ? await machineAgents(env.DB, await sha256Hex(token)) : null;
+        return agents === null ? json({ error: "unauthorized" }, 401) : json({ agents });
+      }
       case "/machine/unlink":
         return post(request, () => unlinkMachine(request, env));
       case "/account/signout":
       case "/account/disconnect":
       case "/account/precision":
       case "/account/unlink":
-        return post(request, () => accountAction(request, env, ctx, lang, url.pathname));
+        return post(request, () => accountAction(request, env, ctx, url, lang));
     }
     const passkey = await passkeyRoute(request, env, url.pathname);
     if (passkey !== null) return passkey;
@@ -85,7 +90,7 @@ export const site = {
     if (own?.[1] && request.method === "GET") return ownEvidence(request, env, lang, own[1]);
     const evidence = EVIDENCE.exec(url.pathname);
     if (evidence?.[1] && request.method === "GET") {
-      return evidencePage(evidence[1], demo(env), "Synthetic demo · 合成数据演示");
+      return evidencePage(evidence[1], demo(env), lang === "zh" ? "合成数据演示" : "Synthetic demo", lang);
     }
     return new Response("Not found.\n", { status: 404 });
   },
@@ -100,10 +105,17 @@ function demo(env: Env): McpContext {
   };
 }
 
-async function home(request: Request, env: Env, lang: Lang): Promise<Response> {
+function accountLanguage(url: URL, fallback: Lang): { lang: Lang; query: LanguageQuery } {
+  const choices = url.searchParams.getAll("lang");
+  const lang = choices.length === 1 ? choices[0] : undefined;
+  return lang === "en" || lang === "zh" ? { lang, query: `?lang=${lang}` } : { lang: fallback, query: "" };
+}
+
+async function home(request: Request, env: Env, url: URL, fallback: Lang): Promise<Response> {
   if (request.method !== "GET") return methodNotAllowed();
+  const { lang, query } = accountLanguage(url, fallback);
   const account = await sessionAccount(request, env);
-  return account === null ? homePage(lang) : accountPage(env, lang, account);
+  return account === null ? homePage(lang) : accountPage(env, lang, account, query);
 }
 
 /** The fact behind a link in an agent's answer, for the signed-in owner only. */
@@ -118,6 +130,7 @@ async function ownEvidence(request: Request, env: Env, lang: Lang, id: string): 
       deadlineMs: Number(env.CALL_DEADLINE_MS) || 15_000,
     },
     t(lang, "yourEvidence"),
+    lang,
   );
 }
 
@@ -158,34 +171,32 @@ async function accountAction(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  lang: Lang,
-  action: string,
+  url: URL,
+  fallback: Lang,
 ): Promise<Response> {
+  const action = url.pathname;
+  const { lang, query } = accountLanguage(url, fallback);
   if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return errorPage(lang, t(lang, "expired"), 403);
-  if (action === "/account/signout") return home303(clearSession());
+  if (action === "/account/signout") return home303(query, clearSession());
   const account = await sessionAccount(request, env);
-  if (account === null) return home303();
+  if (account === null) return home303(query);
   const input = await fields(request);
   const id = input.id ?? "";
   if (action === "/account/disconnect" && (await revokeAgent(env.DB, account, id))) {
-    console.log(JSON.stringify({ event: "agent_disconnected" }));
     ctx.waitUntil(revokeGrants(env, account, id));
   }
   if (action === "/account/precision") {
-    const precision = input.precision === "amounts" ? "amounts" : "ratios";
-    if (await setAgentPrecision(env.DB, account, id, precision)) {
-      console.log(JSON.stringify({ event: "agent_precision", precision }));
-    }
+    if (input.precision !== "ratios") return errorPage(lang, t(lang, "reconnectAmounts"), 400);
+    await limitToRatios(env.DB, account, id);
   }
   if (action === "/account/unlink" && (await revokeMachine(env.DB, account, id))) {
-    console.log(JSON.stringify({ event: "machine_unlinked" }));
     await env.HUBS.get(env.HUBS.idFromName(account)).unlinked(id);
   }
-  return home303();
+  return home303(query);
 }
 
-function home303(cookie?: string): Response {
-  const headers = new Headers({ Location: "/" });
+function home303(query: LanguageQuery, cookie?: string): Response {
+  const headers = new Headers({ Location: `/${query}` });
   if (cookie) headers.set("Set-Cookie", cookie);
   return new Response(null, { status: 303, headers });
 }

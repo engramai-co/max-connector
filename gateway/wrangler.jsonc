@@ -37,5 +37,10 @@
   },
   // SESSION_SECRET, MACHINE_TOKENS and DEV_AGENT_TOKENS are secrets: wrangler secret put, or
   // .dev.vars locally. See .dev.vars.example.
-  "observability": { "enabled": true }
+  "observability": {
+    "enabled": false,
+    "redact_query_string": true,
+    "logs": { "enabled": false, "invocation_logs": false },
+    "traces": { "enabled": false }
+  }
 }

@@ -1,9 +1,9 @@
 import { OAuthProvider } from "@cloudflare/workers-oauth-provider";
 
 import { sweep } from "./accounts";
-import { agentApi } from "./agent";
+import { agentApi, issueToken } from "./agent";
 import { devAgent } from "./auth";
-import { SCOPES } from "./authorize";
+import { SCOPES } from "./contract";
 import type { Env } from "./env";
 import { AccountHub } from "./hub";
 import { site } from "./site";
@@ -28,20 +28,19 @@ function oauth(origin: string): OAuthProvider<Env> {
       authorizeEndpoint: "/authorize",
       tokenEndpoint: "/token",
       clientRegistrationEndpoint: "/register",
-      scopesSupported: SCOPES,
+      scopesSupported: [...SCOPES],
       resourceMetadata: { resource, resource_name: "Trading Max" },
       accessTokenTTL: 60 * 60,
       // A connection lasts while the agent uses it at least once a month.
       refreshTokenTTL: 30 * DAY,
       refreshTokenIdleTTL: 30 * DAY,
       clientIdMetadataDocumentEnabled: true,
+      tokenExchangeCallback: issueToken,
       resolveExternalToken: async ({ token, env }) => {
         const access = await devAgent(token, env);
         return access ? { props: access, audience: resource } : null;
       },
-      onError: ({ code, status, internal }) => {
-        console.warn(JSON.stringify({ event: "oauth_error", code, status, reason: internal.reason }));
-      },
+      onError: () => {},
     });
     providers.set(origin, provider);
   }

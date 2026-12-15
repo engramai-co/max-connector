@@ -1,6 +1,6 @@
 import { accountExists } from "./accounts";
 import type { Env } from "./env";
-import { readCookie, signValue, verifyValue } from "./util";
+import { readCookie, sha256Hex, signValue, verifyValue } from "./util";
 
 const SESSION = "__Host-max-session";
 const CHALLENGE = "__Host-max-challenge";
@@ -31,7 +31,7 @@ function secret(env: Env): string {
 /** The signed-in account, if the session cookie is valid and the account still exists. */
 export async function sessionAccount(request: Request, env: Env): Promise<string | null> {
   const value = await verifyValue<SessionValue>(secret(env), readCookie(request, SESSION));
-  if (value === null || value.expires < Date.now()) return null;
+  if (!value || typeof value.account !== "string" || !(value.expires > Date.now())) return null;
   return (await accountExists(env.DB, value.account)) ? value.account : null;
 }
 
@@ -49,9 +49,14 @@ export async function challengeCookie(env: Env, challenge: Omit<Challenge, "expi
   return cookie(CHALLENGE, await signValue(secret(env), value), CHALLENGE_SECONDS);
 }
 
-export async function readChallenge(request: Request, env: Env, kind: Challenge["kind"]): Promise<Challenge | null> {
+export async function consumeChallenge(request: Request, env: Env, kind: Challenge["kind"]): Promise<Challenge | null> {
   const value = await verifyValue<Challenge>(secret(env), readCookie(request, CHALLENGE));
-  return value !== null && value.kind === kind && value.expires >= Date.now() ? value : null;
+  if (!value || value.kind !== kind || !(value.expires > Date.now())) return null;
+  const used = await env.DB
+    .prepare("INSERT INTO used_passkey_challenges (challenge_hash, expires_at) VALUES (?, ?) ON CONFLICT DO NOTHING")
+    .bind(await sha256Hex(value.challenge), value.expires)
+    .run();
+  return used.meta.changes === 1 ? value : null;
 }
 
 export function clearChallenge(): string {

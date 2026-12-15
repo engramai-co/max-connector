@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 
-import { LINK, type Grant } from "./contract";
+import { errorCode, LINK, type Grant } from "./contract";
 import type { Env } from "./env";
 
 /** Set by the Worker after it checks the machine credential. */
@@ -12,13 +12,14 @@ export interface CallRequest {
   tool: string;
   arguments: Record<string, unknown>;
   grant: Grant;
+  machine?: string | null;
   deadlineMs: number;
   idempotencyKey?: string;
 }
 
 export type CallReply =
   | { type: "result"; pack: unknown }
-  | { type: "error"; code: string; detail?: string; lastSeen?: string | null };
+  | { type: "error"; code: string; lastSeen?: string | null };
 
 export interface MachineStatus {
   online: boolean;
@@ -110,11 +111,7 @@ export class AccountHub extends DurableObject<Env> {
     waiting.resolve(
       message.type === "result"
         ? { type: "result", pack: message.pack }
-        : {
-            type: "error",
-            code: typeof message.code === "string" ? message.code : "internal_error",
-            ...(typeof message.detail === "string" ? { detail: message.detail } : {}),
-          },
+        : { type: "error", code: errorCode(message.code) },
     );
   }
 
@@ -133,9 +130,11 @@ export class AccountHub extends DurableObject<Env> {
 
   /** Route one agent call to the machine and wait for its answer. */
   async call(request: CallRequest): Promise<CallReply> {
+    if (request.machine === null) return { type: "error", code: "machine_not_linked" };
     const socket = this.readySocket();
     if (socket === null) return this.offline();
     const attachment = socket.deserializeAttachment() as Attachment;
+    if (request.machine && attachment.machine !== request.machine) return { type: "error", code: "machine_offline" };
     const heartbeat = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
     const seen = Math.max(heartbeat, attachment.connectedAt);
     if (Date.now() - seen > HEARTBEAT_LIMIT_MS) {

@@ -92,6 +92,8 @@ function rawToDer(raw: Uint8Array): Bytes {
 export class SoftwareAuthenticator {
   private counter = 0;
   private userHandle?: string;
+  userVerified = true;
+  countSignatures = true;
 
   private constructor(
     private readonly keys: CryptoKeyPair,
@@ -128,7 +130,7 @@ export class SoftwareAuthenticator {
     ]);
     const authData = concat(
       await sha256(utf8(rpId)),
-      new Uint8Array([0x45]), // UP | UV | AT
+      new Uint8Array([this.userVerified ? 0x45 : 0x41]),
       uint(this.counter, 4),
       new Uint8Array(16), // AAGUID
       uint(this.rawId.length, 2),
@@ -156,9 +158,9 @@ export class SoftwareAuthenticator {
 
   async authenticate(options: { challenge: string; rpId?: string }, origin: string): Promise<AuthenticationResponse> {
     const rpId = options.rpId ?? new URL(origin).hostname;
-    this.counter += 1;
+    if (this.countSignatures) this.counter += 1;
 
-    const authData = concat(await sha256(utf8(rpId)), new Uint8Array([0x05]), uint(this.counter, 4)); // UP | UV
+    const authData = concat(await sha256(utf8(rpId)), new Uint8Array([this.userVerified ? 0x05 : 0x01]), uint(this.counter, 4));
     const clientDataJSON = utf8(
       JSON.stringify({ type: "webauthn.get", challenge: options.challenge, origin, crossOrigin: false }),
     );

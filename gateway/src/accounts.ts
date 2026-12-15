@@ -1,5 +1,5 @@
 /** Accounts, passkeys, linked machines, device codes, connected agents and call records in D1. */
-import type { Disclosure, Scope } from "./contract";
+import { effectiveDisclosure, validScopes, type Disclosure, type Scope } from "./contract";
 import { randomId } from "./util";
 
 export interface PasskeyRow {
@@ -17,6 +17,7 @@ export interface DeviceCodeRow {
   machine_name: string;
   app: string;
   account_id: string | null;
+  replaces_machine_id: string | null;
   status: "pending" | "approved" | "denied" | "used";
   expires_at: number;
   polled_at: number | null;
@@ -73,8 +74,12 @@ export async function findPasskey(db: D1Database, id: string): Promise<PasskeyRo
     .first<PasskeyRow>();
 }
 
-export async function usePasskey(db: D1Database, id: string, counter: number): Promise<void> {
-  await db.prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ?").bind(counter, Date.now(), id).run();
+export async function usePasskey(db: D1Database, id: string, counter: number): Promise<boolean> {
+  const result = await db
+    .prepare("UPDATE passkeys SET counter = ?, last_used_at = ? WHERE id = ? AND (counter = 0 OR counter < ?)")
+    .bind(counter, Date.now(), id, counter)
+    .run();
+  return result.meta.changes === 1;
 }
 
 // Device codes
@@ -107,46 +112,56 @@ export async function markPolled(db: D1Database, hash: string, now: number): Pro
 export async function decideDeviceCode(
   db: D1Database,
   userCode: string,
-  decision: { status: "approved"; account: string } | { status: "denied" },
+  decision: { status: "approved"; account: string; replace: string | null } | { status: "denied" },
 ): Promise<boolean> {
+  const approval = decision.status === "approved" ? decision : null;
   const result = await db
     .prepare(
-      "UPDATE device_codes SET status = ?, account_id = ? WHERE user_code = ? AND status = 'pending' AND expires_at > ?",
+      `UPDATE device_codes SET status = ?, account_id = ?, replaces_machine_id = ?
+       WHERE user_code = ? AND status = 'pending' AND expires_at > ?`,
     )
-    .bind(decision.status, decision.status === "approved" ? decision.account : null, userCode, Date.now())
+    .bind(decision.status, approval?.account ?? null, approval?.replace ?? null, userCode, Date.now())
     .run();
   return result.meta.changes === 1;
 }
 
-/** Use an approved code once. Returns false if another poll already used it. */
-export async function claimDeviceCode(db: D1Database, hash: string): Promise<boolean> {
-  const result = await db
-    .prepare("UPDATE device_codes SET status = 'used' WHERE device_code_hash = ? AND status = 'approved'")
-    .bind(hash)
-    .run();
-  return result.meta.changes === 1;
-}
-
-// Machines
-
-/** Link a machine to an account. Returns the new machine and the one it replaced, if any. */
 export async function linkMachine(
   db: D1Database,
-  machine: { account: string; credentialHash: string; name: string; app: string },
-): Promise<{ id: string; replaced: string[] }> {
+  code: DeviceCodeRow,
+  credentialHash: string,
+): Promise<string | null> {
   const id = randomId("mch");
   const now = Date.now();
-  const [previous] = await db.batch<{ id: string }>([
-    db
-      .prepare("UPDATE machines SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL RETURNING id")
-      .bind(now, machine.account),
+  const [created] = await db.batch([
     db
       .prepare(
-        "INSERT INTO machines (id, account_id, credential_hash, name, app, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        `INSERT INTO machines (id, account_id, credential_hash, name, app, created_at)
+         SELECT ?, d.account_id, ?, d.machine_name, d.app, ? FROM device_codes d
+         WHERE d.device_code_hash = ? AND d.status = 'approved' AND d.expires_at > ?
+           AND d.replaces_machine_id IS (SELECT id FROM machines WHERE account_id = d.account_id AND revoked_at IS NULL)`,
       )
-      .bind(id, machine.account, machine.credentialHash, machine.name, machine.app, now),
+      .bind(id, credentialHash, now, code.device_code_hash, now),
+    db
+      .prepare(
+        `UPDATE machines SET revoked_at = ? WHERE id = ? AND account_id = ? AND revoked_at IS NULL
+         AND EXISTS (SELECT 1 FROM machines WHERE id = ?)`,
+      )
+      .bind(now, code.replaces_machine_id, code.account_id, id),
+    db
+      .prepare(
+        `UPDATE agents SET revoked_at = ? WHERE account_id = ? AND revoked_at IS NULL
+         AND EXISTS (SELECT 1 FROM machines WHERE id = ?)
+         AND EXISTS (SELECT 1 FROM machines WHERE account_id = agents.account_id AND id <> ?)`,
+      )
+      .bind(now, code.account_id, id, id),
+    db
+      .prepare(
+        `UPDATE device_codes SET status = CASE WHEN EXISTS (SELECT 1 FROM machines WHERE id = ?) THEN 'used' ELSE 'denied' END
+         WHERE device_code_hash = ? AND status = 'approved'`,
+      )
+      .bind(id, code.device_code_hash),
   ]);
-  return { id, replaced: (previous?.results ?? []).map((row) => row.id) };
+  return created?.meta.changes === 1 ? id : null;
 }
 
 export async function machineByCredential(db: D1Database, hash: string): Promise<MachineRow | null> {
@@ -178,8 +193,15 @@ interface StoredAgent extends Omit<AgentRow, "scopes"> {
   scopes: string;
 }
 
-function agentRow(row: StoredAgent): AgentRow {
-  return { ...row, scopes: JSON.parse(row.scopes) as Scope[] };
+function permissions(row: Pick<StoredAgent, "scopes" | "disclosure">) {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(row.scopes);
+  } catch {
+    parsed = null;
+  }
+  const scopes = validScopes(parsed) ? parsed : [];
+  return { scopes, disclosure: effectiveDisclosure({ disclosure: row.disclosure, scopes }) };
 }
 
 const AGENT_COLUMNS =
@@ -192,13 +214,15 @@ const AGENT_COLUMNS =
 export async function connectAgent(
   db: D1Database,
   agent: Omit<AgentRow, "id" | "created_at" | "last_used_at">,
+  machine: string | null,
   replacePrevious: boolean,
-): Promise<string> {
+): Promise<string | null> {
   const id = randomId("agt");
   const now = Date.now();
   const insert = db
     .prepare(
-      `INSERT INTO agents (${AGENT_COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+      `INSERT INTO agents (${AGENT_COLUMNS}) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL
+       WHERE ? IS (SELECT id FROM machines WHERE account_id = ? AND revoked_at IS NULL)`,
     )
     .bind(
       id,
@@ -210,26 +234,29 @@ export async function connectAgent(
       JSON.stringify(agent.scopes),
       agent.disclosure,
       now,
+      machine,
+      agent.account_id,
     );
-  if (replacePrevious) {
-    await db.batch([
-      db
-        .prepare("UPDATE agents SET revoked_at = ? WHERE account_id = ? AND client_id = ? AND revoked_at IS NULL")
-        .bind(now, agent.account_id, agent.client_id),
-      insert,
-    ]);
-  } else {
-    await insert.run();
-  }
-  return id;
+  const revokePrevious = db
+    .prepare(
+      `UPDATE agents SET revoked_at = ? WHERE account_id = ? AND client_id = ? AND revoked_at IS NULL
+       AND id <> ? AND EXISTS (SELECT 1 FROM agents WHERE id = ?)`,
+    )
+    .bind(now, agent.account_id, agent.client_id, id, id);
+  const [created] = await db.batch(replacePrevious ? [insert, revokePrevious] : [insert]);
+  return created?.meta.changes === 1 ? id : null;
 }
 
-export async function activeAgent(db: D1Database, id: string): Promise<AgentRow | null> {
+export async function activeAgent(db: D1Database, id: string) {
   const row = await db
-    .prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE id = ? AND revoked_at IS NULL`)
+    .prepare(
+      `SELECT ${AGENT_COLUMNS},
+       (SELECT id FROM machines WHERE account_id = agents.account_id AND revoked_at IS NULL) AS machine
+       FROM agents WHERE id = ? AND revoked_at IS NULL`,
+    )
     .bind(id)
-    .first<StoredAgent>();
-  return row ? agentRow(row) : null;
+    .first<StoredAgent & { machine: string | null }>();
+  return row ? { ...row, ...permissions(row) } : null;
 }
 
 export async function activeAgents(db: D1Database, account: string): Promise<AgentRow[]> {
@@ -237,7 +264,20 @@ export async function activeAgents(db: D1Database, account: string): Promise<Age
     .prepare(`SELECT ${AGENT_COLUMNS} FROM agents WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC`)
     .bind(account)
     .all<StoredAgent>();
-  return results.map(agentRow);
+  return results.map((row) => ({ ...row, ...permissions(row) }));
+}
+
+export async function machineAgents(db: D1Database, credentialHash: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT CASE WHEN a.name = a.client_id THEN 'Agent' ELSE a.name END AS name, a.scopes, a.disclosure
+       FROM machines m LEFT JOIN agents a ON a.account_id = m.account_id AND a.revoked_at IS NULL
+       WHERE m.credential_hash = ? AND m.revoked_at IS NULL ORDER BY a.created_at DESC`,
+    )
+    .bind(credentialHash)
+    .all<Pick<StoredAgent, "name" | "scopes" | "disclosure"> | { name: null }>();
+  if (results.length === 0) return null;
+  return results.flatMap((row) => row.name === null ? [] : [{ name: row.name, disclosure: permissions(row).disclosure }]);
 }
 
 /** Revoke an agent of this account. Returns false if it was not active. */
@@ -249,22 +289,15 @@ export async function revokeAgent(db: D1Database, account: string, id: string): 
   return result.meta.changes === 1;
 }
 
-/** Change what precision an agent of this account gets, from its next call. */
-export async function setAgentPrecision(
-  db: D1Database,
-  account: string,
-  id: string,
-  disclosure: Disclosure,
-): Promise<boolean> {
-  const agent = await activeAgent(db, id);
-  if (agent === null || agent.account_id !== account) return false;
-  const scopes: Scope[] = agent.scopes.filter((scope) => scope !== "amounts.read");
-  if (disclosure === "amounts") scopes.push("amounts.read");
-  const result = await db
-    .prepare("UPDATE agents SET disclosure = ?, scopes = ? WHERE id = ? AND account_id = ? AND revoked_at IS NULL")
-    .bind(disclosure, JSON.stringify(scopes), id, account)
+export async function limitToRatios(db: D1Database, account: string, id: string): Promise<void> {
+  await db
+    .prepare(
+      `UPDATE agents SET disclosure = 'ratios',
+       scopes = (SELECT json_group_array(value) FROM json_each(agents.scopes) WHERE value <> 'amounts.read')
+       WHERE id = ? AND account_id = ? AND revoked_at IS NULL AND disclosure = 'amounts'`,
+    )
+    .bind(id, account)
     .run();
-  return result.meta.changes === 1;
 }
 
 // Calls
@@ -306,5 +339,6 @@ export async function sweep(db: D1Database, now = Date.now()): Promise<void> {
   await db.batch([
     db.prepare("DELETE FROM calls WHERE at < ?").bind(now - CALL_RETENTION_MS),
     db.prepare("DELETE FROM device_codes WHERE expires_at < ?").bind(now - 24 * 60 * 60 * 1000),
+    db.prepare("DELETE FROM used_passkey_challenges WHERE expires_at <= ?").bind(now),
   ]);
 }

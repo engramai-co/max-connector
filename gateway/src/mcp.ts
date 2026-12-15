@@ -31,6 +31,7 @@ const WRITE_WINDOW_MS = 10 * 60 * 1000;
 export interface McpContext {
   hub: DurableObjectStub<AccountHub>;
   grant: Grant;
+  machine?: string | null;
   deadlineMs: number;
   instructions?: string;
   /** Whether this agent may make another call now. */
@@ -84,6 +85,7 @@ export async function callTool(
       tool: name,
       arguments: args,
       grant: context.grant,
+      machine: context.machine,
       deadlineMs: context.deadlineMs,
       ...(isWrite(name) ? { idempotencyKey: await writeKey(name, args, context.grant) } : {}),
     });
@@ -91,19 +93,8 @@ export async function callTool(
       reply = { type: "error", code: "pack_rejected" };
     }
   }
-  // Call metadata only: never arguments or pack content.
   const outcome = reply.type === "result" ? "ok" : reply.code;
-  const ms = Date.now() - started;
-  console.log(
-    JSON.stringify({
-      event: "call",
-      agent: context.grant.agent,
-      tool: name,
-      outcome,
-      ms,
-    }),
-  );
-  context.record?.(name, outcome, ms);
+  context.record?.(name, outcome, Date.now() - started);
   if (reply.type === "result") {
     return {
       content: [{ type: "text", text: JSON.stringify(reply.pack) }],
@@ -116,7 +107,7 @@ export async function callTool(
 function failure(reply: Extract<CallReply, { type: "error" }>): CallToolResult {
   const message = describe(reply.code, {
     last_seen: reply.lastSeen ?? "an unknown time",
-    detail: reply.detail ?? "no detail",
+    detail: "no detail",
     required: "the latest version",
   });
   return {
