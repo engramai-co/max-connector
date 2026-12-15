@@ -276,6 +276,24 @@ describe("link", () => {
 });
 
 describe("demo evidence", () => {
+  it("uses the reader's language and shows a warning for an old observation", async () => {
+    const connection = await linked();
+    const fact = { ...holdingExample.facts[0]!, quality: "stale" };
+    const pending = exports.default.fetch(`${ORIGIN}/demo/e/${fact.id}`, {
+      headers: { "Accept-Language": "zh-CN, en;q=0.9" },
+    });
+    await connection.answer(() => ({ type: "result", pack: pack("verify", { facts: [fact] }) }));
+    const response = await pending;
+    expect(response.headers.get("Content-Language")).toBe("zh");
+    const html = await response.text();
+    expect(html).toContain(`<h1>${fact.text.zh}</h1>`);
+    expect(html).toContain("直接持仓占比");
+    expect(html).toContain("截至时间");
+    expect(html).toContain("数据已过期");
+    expect(html).not.toContain(fact.text.en);
+    connection.socket.close(1000);
+  });
+
   it("selects the exact fact or lead and never substitutes another result", async () => {
     const connection = await linked();
     const lookup = async (id: string) => {

@@ -90,7 +90,7 @@ export const site = {
     if (own?.[1] && request.method === "GET") return ownEvidence(request, env, lang, own[1]);
     const evidence = EVIDENCE.exec(url.pathname);
     if (evidence?.[1] && request.method === "GET") {
-      return evidencePage(evidence[1], demo(env), "Synthetic demo · 合成数据演示");
+      return evidencePage(evidence[1], demo(env), lang === "zh" ? "合成数据演示" : "Synthetic demo", lang);
     }
     return new Response("Not found.\n", { status: 404 });
   },
@@ -123,6 +123,7 @@ async function ownEvidence(request: Request, env: Env, lang: Lang, id: string): 
       deadlineMs: Number(env.CALL_DEADLINE_MS) || 15_000,
     },
     t(lang, "yourEvidence"),
+    lang,
   );
 }
 
