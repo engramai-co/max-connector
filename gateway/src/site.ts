@@ -12,7 +12,7 @@ import { DEMO_INSTRUCTIONS, handleMcp, type McpContext } from "./mcp";
 import { evidencePage } from "./pages";
 import { passkeyRoute } from "./passkeys";
 import { clearSession, sessionAccount } from "./session";
-import { accountPage, homePage, signInPage } from "./site-pages";
+import { accountPage, homePage, signInPage, type LanguageQuery } from "./site-pages";
 import { errorPage, language, t, type Lang } from "./ui";
 import { fields, json, sameOrigin, sha256Hex } from "./util";
 
@@ -40,7 +40,7 @@ export const site = {
     const lang = language(request);
     switch (url.pathname) {
       case "/":
-        return home(request, env, lang);
+        return home(request, env, url, lang);
       case "/healthz":
         return new Response("ok\n");
       case "/static/connect.js":
@@ -82,7 +82,7 @@ export const site = {
       case "/account/disconnect":
       case "/account/precision":
       case "/account/unlink":
-        return post(request, () => accountAction(request, env, ctx, lang, url.pathname));
+        return post(request, () => accountAction(request, env, ctx, url, lang));
     }
     const passkey = await passkeyRoute(request, env, url.pathname);
     if (passkey !== null) return passkey;
@@ -105,10 +105,17 @@ function demo(env: Env): McpContext {
   };
 }
 
-async function home(request: Request, env: Env, lang: Lang): Promise<Response> {
+function accountLanguage(url: URL, fallback: Lang): { lang: Lang; query: LanguageQuery } {
+  const choices = url.searchParams.getAll("lang");
+  const lang = choices.length === 1 ? choices[0] : undefined;
+  return lang === "en" || lang === "zh" ? { lang, query: `?lang=${lang}` } : { lang: fallback, query: "" };
+}
+
+async function home(request: Request, env: Env, url: URL, fallback: Lang): Promise<Response> {
   if (request.method !== "GET") return methodNotAllowed();
+  const { lang, query } = accountLanguage(url, fallback);
   const account = await sessionAccount(request, env);
-  return account === null ? homePage(lang) : accountPage(env, lang, account);
+  return account === null ? homePage(lang) : accountPage(env, lang, account, query);
 }
 
 /** The fact behind a link in an agent's answer, for the signed-in owner only. */
@@ -164,13 +171,15 @@ async function accountAction(
   request: Request,
   env: Env,
   ctx: ExecutionContext,
-  lang: Lang,
-  action: string,
+  url: URL,
+  fallback: Lang,
 ): Promise<Response> {
+  const action = url.pathname;
+  const { lang, query } = accountLanguage(url, fallback);
   if (!sameOrigin(request, env.PUBLIC_ORIGIN)) return errorPage(lang, t(lang, "expired"), 403);
-  if (action === "/account/signout") return home303(clearSession());
+  if (action === "/account/signout") return home303(query, clearSession());
   const account = await sessionAccount(request, env);
-  if (account === null) return home303();
+  if (account === null) return home303(query);
   const input = await fields(request);
   const id = input.id ?? "";
   if (action === "/account/disconnect" && (await revokeAgent(env.DB, account, id))) {
@@ -183,11 +192,11 @@ async function accountAction(
   if (action === "/account/unlink" && (await revokeMachine(env.DB, account, id))) {
     await env.HUBS.get(env.HUBS.idFromName(account)).unlinked(id);
   }
-  return home303();
+  return home303(query);
 }
 
-function home303(cookie?: string): Response {
-  const headers = new Headers({ Location: "/" });
+function home303(query: LanguageQuery, cookie?: string): Response {
+  const headers = new Headers({ Location: `/${query}` });
   if (cookie) headers.set("Set-Cookie", cookie);
   return new Response(null, { status: 303, headers });
 }

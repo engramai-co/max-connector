@@ -201,6 +201,51 @@ describe("passkeys", () => {
   });
 });
 
+describe("home language", () => {
+  it.each([
+    ["lang=en", "zh-CN", "Sign in with a passkey"],
+    ["lang=zh", "en-US", "使用通行密钥登录"],
+    ["lang=fr", "zh-CN", "使用通行密钥登录"],
+    ["lang=zh&lang=en", "en-US", "Sign in with a passkey"],
+  ])("chooses the sign-in language for %s", async (query, browserLanguage, label) => {
+    const response = await new Browser().fetch(`/?${query}`, { headers: { "Accept-Language": browserLanguage } });
+    expect(await response.text()).toContain(label);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+  });
+
+  it("keeps only the explicit language through sign-in, account actions and sign-out", async () => {
+    const { authenticator } = await createAccount();
+    const browser = new Browser();
+    const path = "/?lang=zh&extra=discard";
+    const headers = { "Accept-Language": "en-US" };
+    expect(await (await browser.fetch(path, { headers })).text()).toContain("使用通行密钥登录");
+    expect((await signIn(browser, authenticator)).status).toBe(200);
+    const machine = await linkMachine(browser);
+    await connectAgent(browser, { precision: "amounts" });
+    const home = await (await browser.fetch(path, { headers })).text();
+    expect(home).toContain('<html lang="zh-Hans">');
+    expect(home).toContain("已连接的 AI");
+    for (const action of ["precision", "disconnect", "unlink", "signout"]) {
+      expect(home).toContain(`action="/account/${action}?lang=zh"`);
+    }
+    const unlink = await browser.form("/account/unlink?lang=zh", { id: machine.machine_id as string });
+    expect(unlink.headers.get("Location")).toBe("/?lang=zh");
+    const signout = await browser.form("/account/signout?lang=zh&extra=discard", {});
+    expect(signout.status).toBe(303);
+    expect(signout.headers.get("Location")).toBe("/?lang=zh");
+    expect(await (await browser.fetch("/?lang=zh", { headers })).text()).toContain("使用通行密钥登录");
+    expect(await (await browser.fetch("/", { headers })).text()).toContain("Sign in with a passkey");
+  });
+
+  it("drops invalid redirect parameters and leaves device pages on the browser language", async () => {
+    const browser = new Browser();
+    const response = await browser.form("/account/signout?lang=zh%26next%3Dother", {});
+    expect(response.headers.get("Location")).toBe("/");
+    const device = await browser.fetch("/device?lang=zh", { headers: { "Accept-Language": "en" } });
+    expect(await device.text()).toContain('<html lang="en">');
+  });
+});
+
 describe("device authorization", () => {
   it("links Trading Max once the signed-in user confirms the code", async () => {
     const code = await deviceCode();
